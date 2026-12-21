@@ -1,0 +1,20 @@
+/* NOS CV TV – Charte graphique (source unique pour toutes les pages) */
+:root {
+  --color-background: #060E2F;
+  --color-navy: #0A1551;
+  --color-blue-dark: #18255A;
+  --color-purple: #490D49;
+  --color-magenta-dark: #8C0657;
+  --color-magenta: #B00063;
+  --color-white: #FFFFFF;
+  --color-light-gray: #DCD5E3;
+  --color-blue: #184190;
+  --color-live: #E50936;
+
+  --font-title: 'Montserrat', sans-serif;
+  --font-text: 'Poppins', sans-serif;
+  --font-script: 'Allura', cursive;
+}
+body { margin: 0; background: var(--color-background); color: var(--color-white); font-family: var(--font-text); }
+h1, h2, h3, h4 { font-family: var(--font-title); }
+a { color: var(--color-white); text-decoration: none; }
