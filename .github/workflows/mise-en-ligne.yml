@@ -1,0 +1,23 @@
+# Met le site en ligne chez IONOS à chaque modification
+name: Mise en ligne IONOS
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+concurrency: mise-en-ligne
+jobs:
+  envoyer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Installer lftp
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq lftp
+      - name: Envoyer le site dans /public
+        env:
+          HOTE: ${{ secrets.SFTP_HOST }}
+          UTILISATEUR: ${{ secrets.SFTP_USER }}
+          MOT_DE_PASSE: ${{ secrets.SFTP_PASSWORD }}
+        run: |
+          lftp -c "set sftp:auto-confirm yes; set net:max-retries 3; \
+            open -u \"$UTILISATEUR\",\"$MOT_DE_PASSE\" sftp://$HOTE; \
+            mirror -R --delete --verbose --exclude-glob .git* --exclude .github/ ./ /public"
