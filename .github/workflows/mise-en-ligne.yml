@@ -14,8 +14,8 @@ jobs:
         run: sudo apt-get update -qq && sudo apt-get install -y -qq lftp
       - name: Envoyer le site dans /public
         env:
-          HOTE: ${{ secrets.SFTP_HOST }}
-          UTILISATEUR: ${{ secrets.SFTP_USER }}
+          HOTE: access-5022177180.webspace-host.com
+          UTILISATEUR: su711604
           MOT_DE_PASSE: ${{ secrets.SFTP_PASSWORD }}
         run: |
           lftp -c "set sftp:auto-confirm yes; set net:max-retries 3; \
