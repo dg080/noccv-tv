@@ -18,6 +18,11 @@ jobs:
           UTILISATEUR: su711604
           MOT_DE_PASSE: ${{ secrets.SFTP_PASSWORD }}
         run: |
-          lftp -c "set sftp:auto-confirm yes; set net:max-retries 3; \
+          if [ -z "$MOT_DE_PASSE" ]; then echo "::error::Mot de passe SFTP_PASSWORD absent dans GitHub"; exit 1; fi
+          set +e
+          lftp -c "set sftp:auto-confirm yes; set net:max-retries 2; set net:timeout 20; \
             open -u \"$UTILISATEUR\",\"$MOT_DE_PASSE\" sftp://$HOTE; \
-            mirror -R --delete --verbose --exclude-glob .git* --exclude .github/ ./ /public"
+            mirror -R --delete --exclude-glob .git* --exclude .github/ ./ /public" > journal.txt 2>&1
+          code=$?
+          if [ $code -ne 0 ]; then echo "::error::Echec envoi ($code) : $(tail -c 300 journal.txt | tr '\n' ' ')"; exit 1; fi
+          echo "::notice::Site envoye chez IONOS"
