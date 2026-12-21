@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://noscv-tv.com/sitemap.xml
