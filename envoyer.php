@@ -42,6 +42,7 @@ $types = [
     'contact-service' => 'Message pour un service',
     'newsletter' => 'Nouvelle inscription à la newsletter',
     'publication' => 'Nouvelle demande de publication',
+    'retractation' => 'Demande de rétractation (remboursement à faire sous 14 jours)',
 ];
 $sujetBase = $types[$type] ?? 'Nouveau message du site';
 
@@ -89,7 +90,7 @@ if (!empty($_FILES)) {
 }
 
 // Corps du message
-$etiquettes = ['nom_famille' => 'Nom', 'nom' => 'Nom / titre', 'prenom' => 'Prénom', 'email' => 'E-mail', 'telephone' => 'Téléphone', 'message' => 'Message', 'categorie' => 'Catégorie', 'pays' => 'Pays', 'ville' => 'Ville', 'tarif' => 'Tarif', 'description' => 'Description', 'lien' => 'Lien', 'artiste' => 'Artiste', 'formule' => 'Formule', 'date' => 'Date', 'heure' => 'Heure', 'statut' => 'Statut'];
+$etiquettes = ['nom_famille' => 'Nom', 'nom' => 'Nom / titre', 'prenom' => 'Prénom', 'email' => 'E-mail', 'telephone' => 'Téléphone', 'message' => 'Message', 'categorie' => 'Catégorie', 'pays' => 'Pays', 'ville' => 'Ville', 'tarif' => 'Tarif', 'description' => 'Description', 'lien' => 'Lien', 'artiste' => 'Artiste', 'formule' => 'Formule', 'date' => 'Date', 'heure' => 'Heure', 'statut' => 'Statut', 'date_paiement' => 'Date du paiement', 'publication' => 'Publication concernée'];
 $corps = $sujetBase . "\n";
 if ($titre) $corps .= "Concerne : $titre\n";
 if ($page) $corps .= "Page : $page\n";
@@ -126,4 +127,12 @@ if ($pieces) {
 
 $ok = @mail(DEST, $sujetEnc, $msg, $entetes, '-f' . EXPED);
 if (!$ok) { http_response_code(500); repondre(false, 'L’envoi a échoué.'); }
+// Accusé de réception pour une rétractation
+if ($type === 'retractation' && $emailClient) {
+    $ar = "Bonjour,\n\nNous avons bien reçu votre demande de rétractation le " . date('d/m/Y à H:i') . ".\n";
+    if (!empty($champs['publication'])) $ar .= "Publication concernée : " . $champs['publication'] . "\n";
+    $ar .= "\nVous serez remboursé(e) de la totalité du montant payé, avec le même moyen de paiement, au plus tard 14 jours après la réception de cette demande, et la publication sera retirée du site.\n\nL’équipe NOS CV TV\ncontact@noscv-tv.com\n\nNOS CV TV est édité par ID8, SARL, 66 avenue des Champs-Élysées, 75008 Paris.";
+    $sAr = '=?UTF-8?B?' . base64_encode('NOS CV TV – Accusé de réception de votre rétractation') . '?=';
+    @mail($emailClient, $sAr, chunk_split(base64_encode($ar)), "From: NOS CV TV <" . EXPED . ">\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n", '-f' . EXPED);
+}
 repondre(true, 'Envoyé');

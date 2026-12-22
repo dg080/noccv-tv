@@ -64,10 +64,10 @@
     if (mail && !mailOk(mail.value)) return;
     var fd = new FormData();
     var p = location.pathname;
-    var type = /contact\.html$/.test(p) ? 'contact' : /services\.html$/.test(p) ? 'contact-service' : 'contact-annonce';
+    var type = /contact\.html$/.test(p) ? 'contact' : /services\.html$/.test(p) ? 'contact-service' : /cgv\.html$/.test(p) ? 'retractation' : 'contact-annonce';
     fd.append('_type', type);
     var cache = c.querySelector('input[type="hidden"][name="annonce"]');
-    var titre = (cache && cache.value) || (c.querySelector('#svc-modal-title') || {}).textContent || (type === 'contact' ? '' : titrePage());
+    var titre = (cache && cache.value) || (c.querySelector('#svc-modal-title') || {}).textContent || ((type === 'contact' || type === 'retractation') ? '' : titrePage());
     fd.append('_titre', (titre || '').replace(/^Contacter\s*/, '').trim());
     champs.forEach(function (x, i) { fd.append(cle(x, i), x.value); });
     envoyer(fd);
