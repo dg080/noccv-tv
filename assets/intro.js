@@ -46,6 +46,7 @@
       '<img class="oeil" src="assets/symbole-anime2.svg" alt="">' +
       '<div class="titre">' + lettres + '</div>' +
       '<div class="trait"></div>' +
+      '<div class="devise">Le monde cap-verdien, partout avec vous</div>' +
     '</div>' +
     '<button class="passer" type="button">Passer</button>';
 
