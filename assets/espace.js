@@ -95,24 +95,54 @@
     var blocNom = champ('Nom de créateur (facultatif)', nom, 'Le nom affiché sur vos publications et sur votre page publique.');
     var ville = h('input', { style: S.champ, value: p.ville || '', placeholder: 'Ex. : Paris, France', maxlength: '60' });
     var bio = h('textarea', { style: S.zone, maxlength: '600', placeholder: 'Quelques mots sur vous (facultatif).' }); bio.value = p.bio || '';
+    var photoIn = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', style: 'font:inherit;font-size:13px;color:var(--color-light-gray)' });
+    var apercu = h('span', { style: 'flex:none;width:72px;height:72px;border-radius:50%;overflow:hidden;border:2px solid var(--color-magenta);background:var(--color-navy);display:flex;align-items:center;justify-content:center;font-family:var(--font-title);font-weight:800;font-size:24px' });
+    var retirer = false;
+    function montrerPhoto(src) { apercu.textContent = ''; if (src) apercu.appendChild(h('img', { src: src, alt: '', style: 'width:100%;height:100%;object-fit:cover' })); else apercu.textContent = ((p.prenom || '?')[0] || '?').toUpperCase(); }
+    montrerPhoto(p.photo);
+    photoIn.addEventListener('change', function () { var f = photoIn.files[0]; if (f) { retirer = false; montrerPhoto(URL.createObjectURL(f)); } });
+    var blocPhoto = h('div', { style: 'display:flex;gap:16px;align-items:center;flex-wrap:wrap' }, [apercu, h('div', { style: 'display:flex;flex-direction:column;gap:6px' }, [h('span', { style: 'font-size:14px;font-weight:600', text: 'Photo de profil (facultatif)' }), photoIn,
+      p.photo ? h('button', { type: 'button', style: S.contour + ';height:32px;align-self:flex-start', text: 'Retirer la photo', on: { click: function () { retirer = true; photoIn.value = ''; montrerPhoto(''); } } }) : null])]);
+    var R = p.reseaux || {}, res = {};
+    var blocRes = h('div', { style: 'display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px' }, [['instagram', 'Instagram'], ['facebook', 'Facebook'], ['tiktok', 'TikTok'], ['youtube', 'YouTube'], ['site', 'Site internet']].map(function (x) {
+      res[x[0]] = h('input', { type: 'url', style: S.champ, value: R[x[0]] || '', placeholder: 'https://…' }); return champ(x[1], res[x[0]]);
+    }));
+    var blocResT = h('div', { style: 'display:flex;flex-direction:column;gap:10px' }, [h('span', { style: 'font-size:14px;font-weight:600', text: 'Mes réseaux (facultatif, affichés sur ma page)' }), blocRes]);
+    var langue = h('select', { style: S.champ }, [['fr', 'Français'], ['pt', 'Português'], ['en', 'English'], ['es', 'Español'], ['nl', 'Nederlands'], ['it', 'Italiano'], ['de', 'Deutsch']].map(function (l) { var o = h('option', { value: l[0], text: l[1] }); if ((p.langue || 'fr') === l[0]) o.selected = true; return o; }));
+    var notif = h('input', { type: 'checkbox', style: 'width:18px;height:18px;accent-color:var(--color-magenta)' }); notif.checked = p.notif !== false;
+    var blocNotif = h('label', { style: 'display:flex;gap:10px;align-items:flex-start;font-size:14px;line-height:1.4' }, [notif, h('span', { text: 'Recevoir un e-mail quand un créateur que je suis publie quelque chose.' })]);
     var msg = h('div');
-    function peindre() { [].forEach.call(types.children, function (x) { var on = x.getAttribute('data-v') === type; x.style.borderColor = on ? 'var(--color-magenta)' : 'var(--color-blue)'; x.style.background = on ? 'rgba(176,0,99,.25)' : 'var(--color-blue-dark)'; }); blocNom.style.display = type === 'createur' ? 'flex' : 'none'; }
+    function peindre() { [].forEach.call(types.children, function (x) { var on = x.getAttribute('data-v') === type; x.style.borderColor = on ? 'var(--color-magenta)' : 'var(--color-blue)'; x.style.background = on ? 'rgba(176,0,99,.25)' : 'var(--color-blue-dark)'; }); blocNom.style.display = type === 'createur' ? 'flex' : 'none'; blocResT.style.display = type === 'createur' ? 'flex' : 'none'; }
     racine.appendChild(h('div', { style: S.carte + ';max-width:680px;margin:0 auto;display:flex;flex-direction:column;gap:18px' }, [
       h('h2', { style: 'margin:0;font-family:var(--font-title);font-size:24px', text: neuf ? 'Bienvenue ! Créez votre profil' : 'Mon profil' }),
       h('form', { style: 'display:flex;flex-direction:column;gap:16px', on: { submit: function (e) {
         e.preventDefault(); msg.textContent = '';
         if (!type) { msg.appendChild(avis('Choisissez un profil membre ou créateur.', true)); return; }
-        api('profil', { prenom: prenom.value, nom_famille: nomF.value, type_compte: type, nom: nom.value, ville: ville.value, bio: bio.value }).then(function (r) { if (!r.ok) { msg.appendChild(avis(r.message, true)); return; } etat.moi.profil = r.profil; ecranCreateur(); });
+        var fd = new FormData();
+        var d = { prenom: prenom.value, nom_famille: nomF.value, type_compte: type, nom: nom.value, ville: ville.value, bio: bio.value, langue: langue.value, notif: notif.checked ? '1' : '0', retirer_photo: retirer ? '1' : '0' };
+        for (var k in d) fd.append(k, d[k]);
+        for (var r2 in res) fd.append('reseau_' + r2, res[r2].value.trim());
+        if (photoIn.files[0]) fd.append('photo', photoIn.files[0]);
+        var avant = p.langue || 'fr';
+        api('profil', fd).then(function (r) { if (!r.ok) { msg.appendChild(avis(r.message, true)); return; } etat.moi.profil = r.profil;
+          if (r.profil.langue !== avant && window.NCVLangue) { NCVLangue(r.profil.langue); return; } ecranCreateur(); });
       } } }, [
         h('div', { style: 'display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px' }, [champ('Prénom *', prenom), champ('Nom *', nomF)]),
         h('div', { style: S.lab }, [h('span', { text: 'Type de profil *' }), types]),
-        blocNom, champ('Ville et pays (facultatif)', ville), champ('Bio (facultatif)', bio),
+        blocPhoto, blocNom, champ('Ville et pays (facultatif)', ville), champ('Bio (facultatif)', bio), blocResT, champ('Langue du site', langue, 'Traduction automatique pour les langues autres que le français.'), blocNotif,
         h('div', { style: 'display:flex;gap:10px;flex-wrap:wrap' }, [h('button', { type: 'submit', style: S.rose, text: 'Enregistrer' }), neuf ? null : h('button', { type: 'button', style: S.contour + ';height:46px', text: 'Annuler', on: { click: ecranCreateur } })]), msg,
         neuf ? null : h('button', { type: 'button', style: S.contour + ';align-self:flex-start;border-color:var(--color-live)', text: 'Supprimer mon compte', on: { click: function () {
           if (!confirm('Supprimer définitivement votre compte et toutes vos publications ? Cette action est irréversible.')) return;
           api('supprimer_compte').then(function (r) { if (!r.ok) { alert(r.message); return; } location.href = 'accueil.html'; });
         } } })])]));
     peindre(); prenom.focus();
+  }
+  function suivis() {
+    var l = etat.moi.profil.suivis || [];
+    var b = h('div', { style: S.carte + ';display:flex;flex-direction:column;gap:12px;max-width:680px;margin-top:16px' }, [h('h3', { style: 'margin:0;font-family:var(--font-title);font-size:18px', text: 'Les créateurs que je suis (' + l.length + ')' })]);
+    if (!l.length) b.appendChild(h('p', { style: 'margin:0;color:var(--color-light-gray);font-size:14px', text: 'Sur la page d’un créateur, cliquez sur « Suivre » pour être prévenu de ses nouveautés.' }));
+    else b.appendChild(h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' }, l.map(function (x) { return h('a', { href: 'createur.html?u=' + encodeURIComponent(x), style: S.contour, text: x.replace(/-/g, ' ') }); })));
+    return b;
   }
   function onglets() {
     function b(id, t) { var on = etat.onglet === id; return h('button', { type: 'button', 'aria-pressed': on ? 'true' : 'false', style: 'height:42px;padding:0 18px;border-radius:999px;font:inherit;font-weight:700;font-size:14px;cursor:pointer;color:var(--color-white);border:1px solid ' + (on ? 'var(--color-magenta)' : 'var(--color-blue)') + ';background:' + (on ? 'var(--color-magenta)' : 'var(--color-blue-dark)'), text: t, on: { click: function () { etat.onglet = id; ecranCreateur(); } } }); }
@@ -126,6 +156,7 @@
         h('h3', { style: 'margin:0;font-family:var(--font-title);font-size:20px', text: 'Votre profil membre' }),
         h('p', { style: 'margin:0;color:var(--color-light-gray);line-height:1.6', text: 'Retrouvez vos vidéos, émissions et morceaux enregistrés dans Ma liste. Vous voulez publier à votre tour ? Passez en profil créateur, c’est gratuit.' }),
         h('div', { style: 'display:flex;gap:10px;flex-wrap:wrap' }, [h('a', { href: 'maliste.html', style: S.rose, text: 'Ma liste' }), h('button', { type: 'button', style: S.contour + ';height:46px', text: 'Devenir créateur', on: { click: ecranProfil } })])]));
+      racine.appendChild(suivis());
       return;
     }
     racine.appendChild(onglets());

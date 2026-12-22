@@ -96,6 +96,21 @@
     });
   }
 
+  function reseaux(R) {
+    var N = { instagram: 'Instagram', facebook: 'Facebook', tiktok: 'TikTok', youtube: 'YouTube', site: 'Site internet' }, l = Object.keys(N).filter(function (k) { return R[k]; });
+    if (!l.length) return null;
+    return h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;margin-top:6px' }, l.map(function (k) { return h('a', { href: R[k], target: '_blank', rel: 'noopener noreferrer nofollow', style: 'display:inline-flex;align-items:center;height:34px;padding:0 14px;border-radius:999px;border:1px solid var(--color-blue);background:var(--color-blue-dark);color:var(--color-white);font-size:13px;font-weight:600', text: N[k] }); }));
+  }
+  function boutonSuivre(slug, suivi, connecte) {
+    var b = h('button', { type: 'button', style: 'flex:none;height:46px;padding:0 24px;border-radius:999px;font:inherit;font-weight:700;font-size:15px;cursor:pointer;color:var(--color-white);border:1px solid var(--color-magenta);background:' + (suivi ? 'transparent' : 'var(--color-magenta)'), text: suivi ? '✓ Suivi' : '+ Suivre' });
+    b.addEventListener('click', function () {
+      if (!connecte) { location.href = 'espace-createur.html'; return; }
+      fetch(API + '?action=suivre', { method: 'POST', credentials: 'same-origin', headers: { 'X-NCV': '1' }, body: new URLSearchParams({ slug: slug }) }).then(function (r) { return r.json(); }).then(function (r) {
+        if (!r.ok) return; b.textContent = r.suivi ? '✓ Suivi' : '+ Suivre'; b.style.background = r.suivi ? 'transparent' : 'var(--color-magenta)';
+      });
+    });
+    return b;
+  }
   // 3. Page publique d'un créateur
   var pc = D.getElementById('page-createur');
   if (pc) {
@@ -106,11 +121,12 @@
       var c = r.createur; D.title = 'NOS CV TV – ' + c.nom;
       var bc = D.getElementById('fil-titre'); if (bc) bc.textContent = c.nom;
       pc.appendChild(h('div', { style: 'display:flex;gap:20px;align-items:center;flex-wrap:wrap;margin-bottom:28px' }, [
-        h('span', { 'aria-hidden': 'true', style: 'flex:none;width:96px;height:96px;border-radius:999px;border:3px solid var(--color-magenta);background:var(--color-navy);display:flex;align-items:center;justify-content:center;font-family:var(--font-title);font-weight:800;font-size:32px', text: c.nom.slice(0, 2).toUpperCase() }),
+        c.photo ? h('img', { src: c.photo, alt: c.nom, style: 'flex:none;width:96px;height:96px;border-radius:999px;border:3px solid var(--color-magenta);object-fit:cover' }) : h('span', { 'aria-hidden': 'true', style: 'flex:none;width:96px;height:96px;border-radius:999px;border:3px solid var(--color-magenta);background:var(--color-navy);display:flex;align-items:center;justify-content:center;font-family:var(--font-title);font-weight:800;font-size:32px', text: c.nom.slice(0, 2).toUpperCase() }),
         h('div', { style: 'display:flex;flex-direction:column;gap:6px;min-width:0;flex:1 1 260px' }, [
           h('h1', { style: 'margin:0;font-family:var(--font-title);font-weight:800;font-size:36px', text: c.nom }),
           c.ville ? h('span', { style: 'color:var(--color-light-gray)', text: c.ville }) : null,
-          c.bio ? h('p', { style: 'margin:4px 0 0;line-height:1.6;max-width:760px;white-space:pre-line', text: c.bio }) : null])]));
+          c.bio ? h('p', { style: 'margin:4px 0 0;line-height:1.6;max-width:760px;white-space:pre-line', text: c.bio }) : null,
+          reseaux(c.reseaux || {})]), boutonSuivre(c.slug, r.suivi, r.connecte)]));
       pc.appendChild(h('h2', { style: 'margin:0 0 14px;font-family:var(--font-title);font-size:22px', text: 'Publications (' + r.publications.length + ')' }));
       pc.appendChild(r.publications.length ? grille(r.publications) : h('p', { style: 'color:var(--color-light-gray)', text: 'Rien de publié pour le moment.' }));
     });
