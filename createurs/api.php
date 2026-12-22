@@ -167,6 +167,16 @@ case 'suivre':
   $comptes[$moi]['suivis'] = $l; ecrire('comptes', $comptes); verrou(false);
   sortir(['ok' => true, 'suivi' => $suivi]);
 
+case 'mes_suivis':
+  besoinConnexion();
+  verrou(); $comptes = lire('comptes'); $pubs = lire('publications'); verrou(false);
+  $out = [];
+  foreach ($comptes[$moi]['suivis'] ?? [] as $slug) foreach ($comptes as $mail => $c) if (($c['slug'] ?? '') === $slug && ($c['type'] ?? '') === 'createur') {
+    $n = count(array_filter($pubs, fn($x) => $x['email'] === $mail && $x['statut'] === 'en_ligne'));
+    $out[] = profilPublic($c) + ['publications' => $n];
+  }
+  sortir(['ok' => true, 'createurs' => $out]);
+
 case 'supprimer_compte':
   besoinConnexion();
   verrou(true); $comptes = lire('comptes'); $pubs = lire('publications'); $ids = [];

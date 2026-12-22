@@ -1,9 +1,10 @@
 /* NOS CV TV – Espace créateur et administration */
 (function () {
   var D = document, API = 'createurs/api.php';
+  var HASH = (location.hash || '').slice(1);
   var racine = D.getElementById('espace'); if (!racine) return;
   var MODE = racine.getAttribute('data-mode') || 'createur';
-  var etat = { moi: null, types: {}, onglet: 'publier', email: '' };
+  var etat = { moi: null, types: {}, onglet: HASH || 'accueil', email: '' };
 
   function h(tag, at, kids) {
     var e = D.createElement(tag);
@@ -120,8 +121,8 @@
         etat.moi.admin && MODE !== 'admin' ? h('a', { href: 'admin-ncv.html', style: S.contour, text: 'Administration' }) : null,
         h('button', { type: 'button', style: S.contour, text: 'Se déconnecter', on: { click: function () { api('deconnexion', null, 'POST').then(function () { location.reload(); }); } } })])]);
   }
-  function ecranProfil() {
-    vider(); var p = etat.moi.profil, neuf = !p.prenom;
+  function ecranProfil(cibleZone) {
+    var cible = cibleZone && cibleZone.nodeType ? cibleZone : (vider(), racine); var p = etat.moi.profil, neuf = !p.prenom;
     var prenom = h('input', { style: S.champ, value: p.prenom || '', maxlength: '40', autocomplete: 'given-name', required: true });
     var nomF = h('input', { style: S.champ, value: p.nom_famille || '', maxlength: '40', autocomplete: 'family-name', required: true });
     var type = p.type || '';
@@ -153,7 +154,7 @@
     var blocNotif = h('label', { style: 'display:flex;gap:10px;align-items:flex-start;font-size:14px;line-height:1.4' }, [notif, h('span', { text: 'Recevoir un e-mail quand un créateur que je suis publie quelque chose.' })]);
     var msg = h('div');
     function peindre() { [].forEach.call(types.children, function (x) { var on = x.getAttribute('data-v') === type; x.style.borderColor = on ? 'var(--color-magenta)' : 'var(--color-blue)'; x.style.background = on ? 'rgba(176,0,99,.25)' : 'var(--color-blue-dark)'; }); blocNom.style.display = type === 'createur' ? 'flex' : 'none'; blocResT.style.display = type === 'createur' ? 'flex' : 'none'; }
-    racine.appendChild(h('div', { style: S.carte + ';max-width:680px;margin:0 auto;display:flex;flex-direction:column;gap:18px' }, [
+    cible.appendChild(h('div', { style: S.carte + ';max-width:760px;' + (cibleZone && cibleZone.nodeType ? '' : 'margin:0 auto;') + 'display:flex;flex-direction:column;gap:18px' }, [
       h('h2', { style: 'margin:0;font-family:var(--font-title);font-size:24px', text: neuf ? 'Bienvenue ! Créez votre profil' : 'Mon profil' }),
       h('form', { style: 'display:flex;flex-direction:column;gap:16px', on: { submit: function (e) {
         e.preventDefault(); msg.textContent = '';
@@ -165,12 +166,12 @@
         if (photoIn.files[0]) fd.append('photo', photoIn.files[0]);
         var avant = p.langue || 'fr';
         api('profil', fd).then(function (r) { if (!r.ok) { msg.appendChild(avis(r.message, true)); return; } etat.moi.profil = r.profil;
-          if (r.profil.langue !== avant && window.NCVLangue) { NCVLangue(r.profil.langue); return; } ecranCreateur(); });
+          if (r.profil.langue !== avant && window.NCVLangue) { NCVLangue(r.profil.langue); return; } etat.onglet = 'accueil'; ecranCreateur(); });
       } } }, [
         h('div', { style: 'display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px' }, [champ('Prénom *', prenom), champ('Nom *', nomF)]),
         h('div', { style: S.lab }, [h('span', { text: 'Type de profil *' }), types]),
         blocPhoto, blocNom, champ('Ville et pays (facultatif)', ville), champ('Bio (facultatif)', bio), blocResT, champ('Langue du site', langue, 'Traduction automatique pour les langues autres que le français.'), blocNotif,
-        h('div', { style: 'display:flex;gap:10px;flex-wrap:wrap' }, [h('button', { type: 'submit', style: S.rose, text: 'Enregistrer' }), neuf ? null : h('button', { type: 'button', style: S.contour + ';height:46px', text: 'Annuler', on: { click: ecranCreateur } })]), msg,
+        h('div', { style: 'display:flex;gap:10px;flex-wrap:wrap' }, [h('button', { type: 'submit', style: S.rose, text: 'Enregistrer' }), neuf ? null : h('button', { type: 'button', style: S.contour + ';height:46px', text: 'Annuler', on: { click: function () { aller('accueil'); } } })]), msg,
         neuf ? null : h('button', { type: 'button', style: S.contour + ';align-self:flex-start;border-color:var(--color-live)', text: 'Supprimer mon compte', on: { click: function () {
           if (!confirm('Supprimer définitivement votre compte et toutes vos publications ? Cette action est irréversible.')) return;
           api('supprimer_compte').then(function (r) { if (!r.ok) { alert(r.message); return; } location.href = 'accueil.html'; });
@@ -189,7 +190,7 @@
           p.ville ? h('span', { style: 'font-size:13px;color:var(--color-light-gray)', text: p.ville }) : null]),
         p.bio ? h('p', { style: 'margin:0;font-size:14px;line-height:1.5;color:var(--color-light-gray)', text: p.bio }) : null,
         manque.length ? h('p', { style: 'margin:0;font-size:13px;color:var(--color-light-gray)', text: 'Complétez votre profil : ajoutez ' + manque.join(', ') + '.' }) : null]),
-      h('button', { type: 'button', style: S.rose, text: 'Modifier mon profil', on: { click: ecranProfil } })]);
+      h('button', { type: 'button', style: S.rose, text: 'Modifier mon profil', on: { click: function () { aller('profil'); } } })]);
   }
   function suivis() {
     var l = etat.moi.profil.suivis || [];
@@ -202,20 +203,105 @@
     function b(id, t) { var on = etat.onglet === id; return h('button', { type: 'button', 'aria-pressed': on ? 'true' : 'false', style: 'height:42px;padding:0 18px;border-radius:999px;font:inherit;font-weight:700;font-size:14px;cursor:pointer;color:var(--color-white);border:1px solid ' + (on ? 'var(--color-magenta)' : 'var(--color-blue)') + ';background:' + (on ? 'var(--color-magenta)' : 'var(--color-blue-dark)'), text: t, on: { click: function () { etat.onglet = id; ecranCreateur(); } } }); }
     return h('div', { style: 'display:flex;gap:10px;margin-bottom:20px;flex-wrap:wrap' }, [b('publier', '+ Publier'), b('mes', 'Mes publications')]);
   }
+  function lireListe() { try { return JSON.parse(localStorage.getItem('noscv_liste') || '[]'); } catch (e) { return []; } }
+  function pageListe(h2) { var st = (h2 || '').replace('.dc.html', ''); return ({ Abonnement: 'index', Main: 'accueil' }[st] || st.toLowerCase()) + '.html'; }
+  var MENU_M = [['accueil', 'Tableau de bord', '⌂'], ['liste', 'Ma liste', '🔖'], ['suivis', 'Créateurs suivis', '♥'], ['profil', 'Mon profil', '👤'], ['parametres', 'Paramètres', '⚙']];
+  var MENU_C = [['accueil', 'Tableau de bord', '⌂'], ['publier', 'Publier', '+'], ['mes', 'Mes publications', '▤'], ['liste', 'Ma liste', '🔖'], ['suivis', 'Créateurs suivis', '♥'], ['profil', 'Mon profil', '👤'], ['parametres', 'Paramètres', '⚙']];
+  function aller(id) { etat.onglet = id; try { history.replaceState(null, '', '#' + id); } catch (e) {} ecranCreateur(); window.scrollTo({ top: Math.max(0, racine.getBoundingClientRect().top + window.scrollY - 20), behavior: 'smooth' }); }
+  function titreSection(t, sous) { return h('div', { style: 'display:flex;flex-direction:column;gap:4px;margin-bottom:16px' }, [h('h2', { style: 'margin:0;font-family:var(--font-title);font-size:24px', text: t }), sous ? h('p', { style: 'margin:0;color:var(--color-light-gray);font-size:14px;line-height:1.5', text: sous }) : null]); }
   function ecranCreateur() {
     if (!etat.moi.profil.prenom) return ecranProfil();
-    vider(); racine.appendChild(entete()); racine.appendChild(carteProfil());
-    if (etat.moi.profil.type !== 'createur') {
-      racine.appendChild(h('div', { style: S.carte + ';display:flex;flex-direction:column;gap:14px;max-width:680px' }, [
-        h('h3', { style: 'margin:0;font-family:var(--font-title);font-size:20px', text: 'Votre profil membre' }),
-        h('p', { style: 'margin:0;color:var(--color-light-gray);line-height:1.6', text: 'Retrouvez vos vidéos, émissions et morceaux enregistrés dans Ma liste. Vous voulez publier à votre tour ? Passez en profil créateur, c’est gratuit.' }),
-        h('div', { style: 'display:flex;gap:10px;flex-wrap:wrap' }, [h('a', { href: 'maliste.html', style: S.rose, text: 'Ma liste' }), h('button', { type: 'button', style: S.contour + ';height:46px', text: 'Devenir créateur', on: { click: ecranProfil } })])]));
-      racine.appendChild(suivis());
-      return;
+    var p = etat.moi.profil, createur = p.type === 'createur', menu = createur ? MENU_C : MENU_M;
+    if (!menu.some(function (m) { return m[0] === etat.onglet; })) etat.onglet = 'accueil';
+    vider();
+    var nav = h('nav', { 'aria-label': 'Mon compte', class: 'cpt-nav', style: S.carte + ';padding:14px;display:flex;flex-direction:column;gap:4px;position:sticky;top:16px' });
+    var photo = p.photo ? h('img', { src: p.photo, alt: '', style: 'width:44px;height:44px;border-radius:50%;object-fit:cover;flex:none;border:2px solid var(--color-magenta)' }) : h('span', { 'aria-hidden': 'true', style: 'width:44px;height:44px;border-radius:50%;flex:none;border:2px solid var(--color-magenta);background:var(--color-navy);display:flex;align-items:center;justify-content:center;font-family:var(--font-title);font-weight:800;font-size:16px', text: ((p.prenom || '?')[0] + (p.nom_famille || '')[0]).toUpperCase() });
+    nav.appendChild(h('div', { style: 'display:flex;gap:10px;align-items:center;padding:6px 6px 12px;border-bottom:1px solid var(--color-blue);margin-bottom:6px' }, [photo, h('div', { style: 'display:flex;flex-direction:column;min-width:0' }, [h('b', { style: 'font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis', text: p.prenom + ' ' + p.nom_famille }), h('span', { style: 'font-size:12px;color:var(--color-light-gray)', text: createur ? 'Profil créateur' : 'Profil membre' })])]));
+    menu.forEach(function (m) {
+      var on = etat.onglet === m[0];
+      nav.appendChild(h('button', { type: 'button', 'aria-current': on ? 'page' : null, style: 'display:flex;align-items:center;gap:10px;width:100%;height:42px;padding:0 12px;border:0;border-radius:10px;font:inherit;font-size:14px;font-weight:' + (on ? '700' : '500') + ';text-align:left;cursor:pointer;color:var(--color-white);background:' + (on ? 'var(--color-magenta)' : 'transparent'), on: { click: function () { aller(m[0]); } } }, [h('span', { 'aria-hidden': 'true', style: 'width:20px;text-align:center', text: m[2] }), m[1]]));
+    });
+    if (createur && p.slug) nav.appendChild(h('a', { href: 'createur.html?u=' + encodeURIComponent(p.slug), style: 'display:flex;align-items:center;gap:10px;height:42px;padding:0 12px;border-radius:10px;font-size:14px;color:var(--color-white)' }, [h('span', { 'aria-hidden': 'true', style: 'width:20px;text-align:center', text: '↗' }), 'Ma page publique']));
+    if (etat.moi.admin) nav.appendChild(h('a', { href: 'admin-ncv.html', style: 'display:flex;align-items:center;gap:10px;height:42px;padding:0 12px;border-radius:10px;font-size:14px;color:var(--color-white)' }, [h('span', { 'aria-hidden': 'true', style: 'width:20px;text-align:center', text: '★' }), 'Administration']));
+    nav.appendChild(h('button', { type: 'button', style: 'display:flex;align-items:center;gap:10px;width:100%;height:42px;padding:0 12px;border:0;border-top:1px solid var(--color-blue);margin-top:6px;font:inherit;font-size:14px;text-align:left;cursor:pointer;color:var(--color-light-gray);background:transparent', on: { click: function () { api('deconnexion').then(function () { location.href = 'accueil.html'; }); } } }, [h('span', { 'aria-hidden': 'true', style: 'width:20px;text-align:center', text: '⎋' }), 'Se déconnecter']));
+    var zone = h('div', { style: 'min-width:0' });
+    if (!D.getElementById('cpt-css')) { var c = h('style', { id: 'cpt-css' }); c.textContent = '.cpt-grid{display:grid;grid-template-columns:260px minmax(0,1fr);gap:28px;align-items:start}@media (max-width:860px){.cpt-grid{grid-template-columns:1fr}.cpt-nav{position:static!important;flex-direction:row!important;flex-wrap:wrap}.cpt-nav>div:first-child{width:100%}.cpt-nav>button,.cpt-nav>a{width:auto!important}}'; D.head.appendChild(c); }
+    racine.appendChild(h('div', { class: 'cpt-grid' }, [nav, zone]));
+    var o = etat.onglet;
+    if (o === 'accueil') tableauDeBord(zone);
+    else if (o === 'publier') formPublier(zone);
+    else if (o === 'mes') { zone.appendChild(titreSection('Mes publications', 'Suivez l’état de vos publications, payez celles en attente ou supprimez-les.')); mesPublications(zone); }
+    else if (o === 'liste') maListe(zone);
+    else if (o === 'suivis') mesSuivis(zone);
+    else if (o === 'profil') ecranProfil(zone);
+    else if (o === 'parametres') parametres(zone);
+  }
+  function tuile(nombre, label, id) { return h('button', { type: 'button', style: S.carte + ';padding:18px;display:flex;flex-direction:column;gap:4px;align-items:flex-start;cursor:pointer;color:var(--color-white);font:inherit;text-align:left', on: { click: function () { aller(id); } } }, [h('b', { style: 'font-family:var(--font-title);font-size:30px', text: String(nombre) }), h('span', { style: 'font-size:14px;color:var(--color-light-gray)', text: label })]); }
+  function tableauDeBord(zone) {
+    var p = etat.moi.profil, createur = p.type === 'createur';
+    zone.appendChild(titreSection('Bonjour ' + p.prenom, 'Bienvenue dans votre espace NOS CV TV.'));
+    zone.appendChild(carteProfil());
+    var tuiles = h('div', { style: 'display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:14px;margin-bottom:20px' }, [tuile(lireListe().length, 'Dans ma liste', 'liste'), tuile((p.suivis || []).length, 'Créateurs suivis', 'suivis')]);
+    zone.appendChild(tuiles);
+    if (createur) {
+      api('mes', null, 'GET').then(function (r) {
+        var l = (r.ok && r.publications) || [];
+        tuiles.appendChild(tuile(l.filter(function (x) { return x.statut === 'en_ligne'; }).length, 'Publications en ligne', 'mes'));
+        var att = l.filter(function (x) { return x.statut === 'en_attente'; }).length; if (att) tuiles.appendChild(tuile(att, 'En attente de validation', 'mes'));
+        var pay = l.filter(function (x) { return x.paiement === 'a_verifier'; }).length; if (pay) tuiles.appendChild(tuile(pay, 'Paiement à faire ou à vérifier', 'mes'));
+      });
+      zone.appendChild(h('div', { style: S.carte + ';display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap' }, [h('div', {}, [h('b', { style: 'font-size:16px', text: 'Envie de partager quelque chose ?' }), h('p', { style: 'margin:4px 0 0;font-size:14px;color:var(--color-light-gray)', text: 'Vidéo, morceau, annonce, événement, histoire, podcast ou produit.' })]), h('button', { type: 'button', style: S.rose, text: '+ Publier', on: { click: function () { aller('publier'); } } })]));
+    } else {
+      zone.appendChild(h('div', { style: S.carte + ';display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap' }, [h('div', {}, [h('b', { style: 'font-size:16px', text: 'Vous créez du contenu ?' }), h('p', { style: 'margin:4px 0 0;font-size:14px;color:var(--color-light-gray)', text: 'Passez en profil créateur pour publier vos vidéos, votre musique ou votre boutique.' })]), h('button', { type: 'button', style: S.rose, text: 'Devenir créateur', on: { click: function () { aller('profil'); } } })]));
     }
-    racine.appendChild(onglets());
-    var zone = h('div'); racine.appendChild(zone);
-    if (etat.onglet === 'publier') formPublier(zone); else mesPublications(zone);
+    var dl = lireListe().slice(0, 4);
+    if (dl.length) { zone.appendChild(h('h3', { style: 'margin:24px 0 12px;font-family:var(--font-title);font-size:18px', text: 'Ajoutés récemment à ma liste' })); zone.appendChild(grilleListe(dl)); }
+  }
+  function grilleListe(l) {
+    return h('div', { style: 'display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px' }, l.map(function (x) {
+      return h('a', { href: pageListe(x.href), class: 'card-h', style: 'display:flex;flex-direction:column;border-radius:12px;overflow:hidden;border:1px solid var(--color-blue);background:linear-gradient(160deg,var(--color-navy),var(--color-blue-dark));color:var(--color-white)' }, [
+        h('img', { src: (x.img || '').replace(/^\/_blob\//, 'assets/') || 'assets/symbole.svg', alt: '', loading: 'lazy', style: 'width:100%;aspect-ratio:16 / 10;object-fit:cover;display:block;background:var(--color-navy)' }),
+        h('span', { style: 'padding:10px 12px;display:flex;flex-direction:column;gap:3px' }, [h('span', { style: 'font-size:12px;color:var(--color-light-gray)', text: x.type || '' }), h('b', { style: 'font-size:14px;line-height:1.3', text: x.title || '' })])]);
+    }));
+  }
+  function maListe(zone) {
+    var l = lireListe();
+    zone.appendChild(titreSection('Ma liste', 'Les vidéos, émissions, morceaux, podcasts et produits que vous avez enregistrés.'));
+    if (!l.length) { zone.appendChild(h('div', { style: S.carte }, [h('p', { style: 'margin:0;line-height:1.6', text: 'Votre liste est vide. Sur une vidéo, une émission ou un produit, cliquez sur « + Ma liste » ou sur le cœur pour l’ajouter ici.' })])); return; }
+    zone.appendChild(grilleListe(l));
+    zone.appendChild(h('p', { style: 'margin:14px 0 0;font-size:12px;color:var(--color-light-gray)', text: 'Votre liste est enregistrée sur cet appareil.' }));
+  }
+  function mesSuivis(zone) {
+    zone.appendChild(titreSection('Créateurs suivis', 'Vous recevez un e-mail quand ils publient, si les notifications sont activées dans vos paramètres.'));
+    var box = h('div'); zone.appendChild(box); box.appendChild(h('p', { style: 'color:var(--color-light-gray)', text: 'Chargement…' }));
+    api('mes_suivis', null, 'GET').then(function (r) {
+      box.textContent = '';
+      if (!r.ok || !r.createurs.length) { box.appendChild(h('div', { style: S.carte }, [h('p', { style: 'margin:0;line-height:1.6', text: 'Vous ne suivez encore aucun créateur. Sur la page d’un créateur, cliquez sur « + Suivre ».' }), h('a', { href: 'replay.html', style: S.contour + ';margin-top:12px', text: 'Découvrir les chaînes' })])); return; }
+      box.appendChild(h('div', { style: 'display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px' }, r.createurs.map(function (c) {
+        return h('a', { href: 'createur.html?u=' + encodeURIComponent(c.slug), class: 'card-h', style: S.carte + ';padding:16px;display:flex;gap:12px;align-items:center;color:var(--color-white)' }, [
+          c.photo ? h('img', { src: c.photo, alt: '', style: 'width:52px;height:52px;border-radius:50%;object-fit:cover;flex:none' }) : h('span', { style: 'width:52px;height:52px;border-radius:50%;flex:none;background:var(--color-navy);border:2px solid var(--color-magenta);display:flex;align-items:center;justify-content:center;font-weight:800', text: c.nom.slice(0, 2).toUpperCase() }),
+          h('span', { style: 'display:flex;flex-direction:column;gap:2px;min-width:0' }, [h('b', { text: c.nom }), h('span', { style: 'font-size:12px;color:var(--color-light-gray)', text: c.publications + ' publication' + (c.publications > 1 ? 's' : '') })])]);
+      })));
+    });
+  }
+  function parametres(zone) {
+    var p = etat.moi.profil;
+    zone.appendChild(titreSection('Paramètres', 'Votre e-mail de connexion : ' + etat.moi.email));
+    var langue = h('select', { style: S.champ + ';max-width:320px' }, [['fr', 'Français'], ['pt', 'Português'], ['en', 'English'], ['es', 'Español'], ['nl', 'Nederlands'], ['it', 'Italiano'], ['de', 'Deutsch']].map(function (l) { var o = h('option', { value: l[0], text: l[1] }); if ((p.langue || 'fr') === l[0]) o.selected = true; return o; }));
+    var notif = h('input', { type: 'checkbox', style: 'width:18px;height:18px;accent-color:var(--color-magenta)' }); notif.checked = p.notif !== false;
+    var msg = h('div');
+    function bloc(titre, kids) { return h('section', { style: S.carte + ';display:flex;flex-direction:column;gap:12px;margin-bottom:16px' }, [h('h3', { style: 'margin:0;font-size:16px', text: titre })].concat(kids)); }
+    zone.appendChild(bloc('Langue du site', [langue, h('span', { style: 'font-size:12px;color:var(--color-light-gray)', text: 'Traduction automatique pour les langues autres que le français.' })]));
+    zone.appendChild(bloc('Notifications', [h('label', { style: 'display:flex;gap:10px;align-items:flex-start;font-size:14px' }, [notif, h('span', { text: 'Recevoir un e-mail quand un créateur que je suis publie quelque chose.' })])]));
+    zone.appendChild(h('div', { style: 'display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px' }, [h('button', { type: 'button', style: S.rose, text: 'Enregistrer', on: { click: function () {
+      msg.textContent = ''; var fd = new FormData(); var d = { prenom: p.prenom, nom_famille: p.nom_famille, type_compte: p.type, nom: p.nom, ville: p.ville, bio: p.bio, langue: langue.value, notif: notif.checked ? '1' : '0' };
+      for (var k in d) fd.append(k, d[k] || ''); var R = p.reseaux || {}; ['instagram', 'facebook', 'tiktok', 'youtube', 'site'].forEach(function (x) { fd.append('reseau_' + x, R[x] || ''); });
+      var avant = p.langue || 'fr';
+      api('profil', fd).then(function (r) { if (!r.ok) { msg.appendChild(avis(r.message, true)); return; } etat.moi.profil = r.profil; if (r.profil.langue !== avant && window.NCVLangue) { NCVLangue(r.profil.langue); return; } msg.appendChild(avis('Paramètres enregistrés.')); });
+    } } }), msg]));
+    zone.appendChild(bloc('Cookies', [h('p', { style: 'margin:0;font-size:14px;color:var(--color-light-gray)', text: 'Choisissez si les vidéos YouTube et la traduction Google peuvent être chargées.' }), h('button', { type: 'button', style: S.contour + ';align-self:flex-start', text: 'Gérer mes cookies', on: { click: function () { if (window.NCVConsent) NCVConsent.ouvrir(); } } })]));
+    zone.appendChild(bloc('Mes données', [h('p', { style: 'margin:0;font-size:14px;color:var(--color-light-gray);line-height:1.5' }, ['Vos données servent uniquement au fonctionnement de votre compte. ', h('a', { href: 'mentionslegales.html#donnees', style: 'color:var(--color-white);text-decoration:underline', text: 'En savoir plus' })]),
+      h('button', { type: 'button', style: S.contour + ';align-self:flex-start;border-color:var(--color-live)', text: 'Supprimer mon compte', on: { click: function () { if (!confirm('Supprimer définitivement votre compte et toutes vos publications ? Cette action est irréversible.')) return; api('supprimer_compte').then(function (r) { if (!r.ok) { alert(r.message); return; } location.href = 'accueil.html'; }); } } })]));
   }
   function formPublier(zone) {
     var T = etat.moi.types, choix = { t: '' };
@@ -273,7 +359,7 @@
             r.paiement_url ? h('a', { href: r.paiement_url, target: '_blank', rel: 'noopener', style: S.rose + ';align-self:flex-start', text: 'Payer ' + t.prix + ' € maintenant' }) : null,
             h('div', { style: 'display:flex;gap:10px;flex-wrap:wrap' }, [
               p.statut === 'en_ligne' ? h('a', { href: 'publication.html?id=' + encodeURIComponent(p.id), style: S.contour, text: 'Voir ma publication' }) : null,
-              h('button', { type: 'button', style: S.contour, text: 'Mes publications', on: { click: function () { etat.onglet = 'mes'; ecranCreateur(); } } })])]));
+              h('button', { type: 'button', style: S.contour, text: 'Mes publications', on: { click: function () { aller('mes'); } } })])]));
         });
       } } }, kids);
       form.appendChild(el); f.titre.focus();
