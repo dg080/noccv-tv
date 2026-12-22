@@ -10,8 +10,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Installer lftp
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq lftp
+      - name: Installer paramiko
+        run: pip install -q paramiko
       - name: Envoyer le site dans /public
         env:
           HOTE: access-5022177180.webspace-host.com
@@ -19,9 +19,4 @@ jobs:
           MOT_DE_PASSE: ${{ secrets.SFTP_PASSWORD }}
         run: |
           if [ -z "$MOT_DE_PASSE" ]; then echo "::error::Mot de passe SFTP_PASSWORD absent dans GitHub"; exit 1; fi
-          set +e
-          export LFTP_PASSWORD="$MOT_DE_PASSE"
-          lftp --env-password -u "$UTILISATEUR" "sftp://$HOTE" -e "set sftp:auto-confirm yes; set net:max-retries 2; set net:timeout 20; mirror -R --delete --exclude-glob .git* --exclude .github/ --exclude journal.txt ./ /public; bye" > journal.txt 2>&1
-          code=$?
-          if [ $code -ne 0 ]; then echo "::error::Echec envoi ($code) : $(tail -c 300 journal.txt | tr '\n' ' ')"; exit 1; fi
-          echo "::notice::Site envoye chez IONOS"
+          python3 .github/envoyer.py
