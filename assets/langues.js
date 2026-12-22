@@ -44,6 +44,14 @@
         c.style.cssText = 'display:flex;align-items:center;justify-content:center;width:48px;height:48px;flex:none;border-radius:50%;border:1px solid var(--color-blue);background:var(--color-blue-dark)';
         c.innerHTML = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--color-white)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>';
         ref.parentNode.insertBefore(c, ref.nextSibling);
+        c.style.position = 'relative';
+        var co = false; try { co = localStorage.getItem('ncv_connecte') === '1'; } catch (e) {}
+        if (co) fetch('createurs/api.php?action=notifs', { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (r) {
+          if (!r.connecte) { try { localStorage.removeItem('ncv_connecte'); } catch (e) {} return; }
+          if (r.non_lues > 0) { var d = D.createElement('span'); d.className = 'ncv-pastille'; d.textContent = r.non_lues > 9 ? '9+' : r.non_lues; d.setAttribute('aria-label', r.non_lues + ' notification(s)');
+            d.style.cssText = 'position:absolute;top:-4px;right:-4px;min-width:20px;height:20px;padding:0 5px;box-sizing:border-box;border-radius:999px;background:var(--color-magenta);border:2px solid var(--color-navy);color:#fff;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center';
+            c.appendChild(d); c.href = 'espace-createur.html#notifs'; }
+        }).catch(function () {});
       }
       var b = w.querySelector('button'), ul = w.querySelector('ul');
       b.addEventListener('click', function (e) { e.stopPropagation(); var o = ul.hidden; ul.hidden = !o; b.setAttribute('aria-expanded', o ? 'true' : 'false'); });

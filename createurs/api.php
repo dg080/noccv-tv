@@ -47,7 +47,8 @@ function envoyerMail($a, $sujet, $corps) {
 session_name('ncv_createur');
 session_set_cookie_params(['lifetime' => 60 * 60 * 24 * 30, 'path' => '/', 'secure' => !empty($_SERVER['HTTPS']), 'httponly' => true, 'samesite' => 'Lax']);
 ini_set('session.gc_maxlifetime', (string)(60 * 60 * 24 * 30));
-session_start();
+$action0 = $_GET['action'] ?? '';
+if (isset($_COOKIE['ncv_createur']) || in_array($action0, ['code', 'connexion'], true)) session_start();
 $moi = $_SESSION['email'] ?? '';
 $estAdmin = $moi && in_array($moi, ADMINS, true);
 
@@ -67,15 +68,19 @@ function slugifier($s) {
   $s = strtolower(preg_replace('/[^A-Za-z0-9]+/', '-', $s));
   return trim($s, '-') ?: 'createur';
 }
-function profilPrive($c) { return ['prenom' => $c['prenom'] ?? '', 'nom_famille' => $c['nom_famille'] ?? '', 'type' => $c['type'] ?? '', 'nom' => $c['nom'] ?? '', 'slug' => $c['slug'] ?? '', 'bio' => $c['bio'] ?? '', 'ville' => $c['ville'] ?? '', 'photo' => $c['photo'] ?? '', 'reseaux' => $c['reseaux'] ?? (object)[], 'langue' => $c['langue'] ?? 'fr', 'notif' => $c['notif'] ?? true, 'suivis' => $c['suivis'] ?? []]; }
+function profilPrive($c) { return ['prenom' => $c['prenom'] ?? '', 'nom_famille' => $c['nom_famille'] ?? '', 'type' => $c['type'] ?? '', 'nom' => $c['nom'] ?? '', 'slug' => $c['slug'] ?? '', 'bio' => $c['bio'] ?? '', 'ville' => $c['ville'] ?? '', 'photo' => $c['photo'] ?? '', 'reseaux' => $c['reseaux'] ?? (object)[], 'langue' => $c['langue'] ?? 'fr', 'notif_email' => !empty($c['notif_email']), 'suivis' => $c['suivis'] ?? []]; }
 function profilPublic($c) { return ['nom' => $c['nom'] ?? '', 'slug' => $c['slug'] ?? '', 'bio' => $c['bio'] ?? '', 'ville' => $c['ville'] ?? '', 'photo' => $c['photo'] ?? '', 'reseaux' => ($c['type'] ?? '') === 'createur' ? ($c['reseaux'] ?? (object)[]) : (object)[]]; }
 function notifierAbonnes($pub, $comptes) {
   $auteur = $comptes[$pub['email']] ?? []; $slug = $auteur['slug'] ?? ''; if (!$slug) return;
+  $notifs = lire('notifications'); $change = false;
   foreach ($comptes as $mail => $c) {
-    if ($mail === $pub['email'] || empty($c['notif']) && isset($c['notif'])) continue;
-    if (!in_array($slug, $c['suivis'] ?? [], true)) continue;
-    envoyerMail($mail, ($auteur['nom'] ?? 'Un créateur') . ' a publié sur NOS CV TV', "Bonjour,\n\n" . ($auteur['nom'] ?? '') . " que vous suivez vient de publier : « {$pub['titre']} ».\n" . SITE . "/publication.html?id={$pub['id']}\n\nPour ne plus recevoir ces e-mails, décochez les notifications dans votre compte : " . SITE . "/espace-createur.html\n\nL’équipe NOS CV TV");
+    if ($mail === $pub['email'] || !in_array($slug, $c['suivis'] ?? [], true)) continue;
+    $l = $notifs[$mail] ?? [];
+    array_unshift($l, ['id' => bin2hex(random_bytes(4)), 'date' => date('c'), 'texte' => ($auteur['nom'] ?? 'Un créateur') . ' a publié « ' . $pub['titre'] . ' »', 'lien' => 'publication.html?id=' . $pub['id'], 'photo' => $auteur['photo'] ?? '', 'lu' => false]);
+    $notifs[$mail] = array_slice($l, 0, 100); $change = true;
+    if (!empty($c['notif_email'])) envoyerMail($mail, ($auteur['nom'] ?? 'Un créateur') . ' a publié sur NOS CV TV', "Bonjour,\n\n" . ($auteur['nom'] ?? '') . " que vous suivez vient de publier : « {$pub['titre']} ».\n" . SITE . "/publication.html?id={$pub['id']}\n\nPour ne plus recevoir ces e-mails, changez vos paramètres : " . SITE . "/espace-createur.html#parametres\n\nL’équipe NOS CV TV");
   }
+  if ($change) ecrire('notifications', $notifs);
 }
 function itemPublic($p, $comptes) {
   $c = $comptes[$p['email']] ?? [];
@@ -142,7 +147,7 @@ case 'profil':
   }
   $reseaux = [];
   foreach (['instagram', 'facebook', 'tiktok', 'youtube', 'site'] as $r) { $v = ligne($_POST["reseau_$r"] ?? '', 200); if ($v && preg_match('#^https://#i', $v)) $reseaux[$r] = $v; }
-  $langue = in_array($_POST['langue'] ?? 'fr', ['fr', 'pt', 'en', 'es', 'nl', 'it', 'de'], true) ? $_POST['langue'] : 'fr';
+  $langue = in_array($_POST['langue'] ?? 'fr', ['fr', 'pt', 'en', 'es', 'nl', 'it', 'de'], true) ? ($_POST['langue'] ?? 'fr') : 'fr';
   $photo = $comptes[$moi]['photo'] ?? '';
   if (!empty($_FILES['photo']) && ($_FILES['photo']['error'] ?? 4) === UPLOAD_ERR_OK) {
     if ($_FILES['photo']['size'] > 5 * 1024 * 1024) { verrou(false); erreur('La photo dépasse 5 Mo.'); }
@@ -155,7 +160,7 @@ case 'profil':
   }
   if (($_POST['retirer_photo'] ?? '') === '1' && $photo) { @unlink(dirname(__DIR__) . "/$photo"); $photo = ''; }
   $comptes[$moi] = array_merge($comptes[$moi] ?? [], ['prenom' => $prenom, 'nom_famille' => $nomF, 'type' => $type, 'nom' => $nom, 'slug' => $slug, 'bio' => txt($_POST['bio'] ?? '', 600), 'ville' => ligne($_POST['ville'] ?? '', 60),
-    'photo' => $photo, 'reseaux' => $reseaux, 'langue' => $langue, 'notif' => ($_POST['notif'] ?? '1') === '1']);
+    'photo' => $photo, 'reseaux' => $reseaux, 'langue' => $langue, 'notif_email' => ($_POST['notif_email'] ?? '0') === '1']);
   ecrire('comptes', $comptes); verrou(false);
   sortir(['ok' => true, 'profil' => profilPrive($comptes[$moi])]);
 
@@ -166,6 +171,16 @@ case 'suivre':
   if (in_array($slug, $l, true)) { $l = array_values(array_diff($l, [$slug])); $suivi = false; } else { $l[] = $slug; $suivi = true; }
   $comptes[$moi]['suivis'] = $l; ecrire('comptes', $comptes); verrou(false);
   sortir(['ok' => true, 'suivi' => $suivi]);
+
+case 'notifs':
+  if (!$moi) sortir(['ok' => true, 'connecte' => false, 'non_lues' => 0, 'notifications' => []]);
+  verrou(); $n = lire('notifications')[$moi] ?? []; verrou(false);
+  sortir(['ok' => true, 'connecte' => true, 'non_lues' => count(array_filter($n, fn($x) => !$x['lu'])), 'notifications' => $n]);
+
+case 'notifs_lues':
+  besoinConnexion();
+  verrou(true); $all = lire('notifications'); foreach ($all[$moi] ?? [] as $k => $x) $all[$moi][$k]['lu'] = true; ecrire('notifications', $all); verrou(false);
+  sortir(['ok' => true]);
 
 case 'mes_suivis':
   besoinConnexion();
@@ -182,7 +197,7 @@ case 'supprimer_compte':
   verrou(true); $comptes = lire('comptes'); $pubs = lire('publications'); $ids = [];
   foreach ($pubs as $k => $p) if ($p['email'] === $moi) { $ids[] = $p['id']; unset($pubs[$k]); }
   if (!empty($comptes[$moi]['photo'])) @unlink(dirname(__DIR__) . '/' . $comptes[$moi]['photo']);
-  unset($comptes[$moi]); ecrire('comptes', $comptes); ecrire('publications', array_values($pubs)); verrou(false);
+  unset($comptes[$moi]); ecrire('comptes', $comptes); $nn = lire('notifications'); unset($nn[$moi]); ecrire('notifications', $nn); ecrire('publications', array_values($pubs)); verrou(false);
   foreach ($ids as $id) { $dir = MEDIAS . "/$id"; if (is_dir($dir)) { foreach (glob("$dir/*") as $f) @unlink($f); @rmdir($dir); } }
   $_SESSION = []; session_destroy();
   sortir(['ok' => true]);
@@ -236,7 +251,7 @@ case 'publier':
     'paiement' => $T['prix'] > 0 ? 'a_verifier' : 'gratuit', 'cree' => date('c'), 'mise_en_avant' => '',
   ];
   verrou(true); $pubs = lire('publications'); $pubs[] = $pub; ecrire('publications', $pubs); verrou(false);
-  if ($statut === 'en_ligne') notifierAbonnes($pub, $comptes);
+  if ($statut === 'en_ligne') { verrou(true); notifierAbonnes($pub, lire('comptes')); verrou(false); }
   $nomC = $comptes[$moi]['nom'];
   envoyerMail(ADMIN, ($ref ? "[$ref] " : '') . "Espace créateur : " . $T['nom'] . " – $titre – $nomC",
     "Nouvelle publication depuis l’espace créateur.\n\nType : {$T['nom']}\nTitre : $titre\nCréateur : $nomC ($moi)\n" .
@@ -307,7 +322,7 @@ case 'admin_statut':
   } unset($p);
   if ($cible) ecrire('publications', $pubs); verrou(false);
   if (!$cible) erreur('Publication introuvable.', 404);
-  if ($statut === 'en_ligne') { verrou(); notifierAbonnes($cible, lire('comptes')); verrou(false); }
+  if ($statut === 'en_ligne') { verrou(true); notifierAbonnes($cible, lire('comptes')); verrou(false); }
   if ($statut === 'en_ligne') envoyerMail($cible['email'], 'Votre publication est en ligne sur NOS CV TV', "Bonjour,\n\nBonne nouvelle : « {$cible['titre']} » est maintenant en ligne.\n" . SITE . "/publication.html?id={$cible['id']}\n\nL’équipe NOS CV TV");
   if ($statut === 'refuse') envoyerMail($cible['email'], 'Votre publication sur NOS CV TV', "Bonjour,\n\n« {$cible['titre']} » n’a pas été retenue pour la mise en ligne. Si vous avez payé, vous serez remboursé(e) en totalité.\nPour toute question : " . EXPED . "\n\nL’équipe NOS CV TV");
   sortir(['ok' => true, 'publication' => $cible]);
