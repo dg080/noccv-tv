@@ -132,8 +132,6 @@
     } catch (e) {}
   }, true);
 
-  // Retour de Stripe après un abonnement
-  try { if (/[?&]abonnement=ok\b/.test(location.search)) window.addEventListener('load', function () { avis('Bienvenue ! Votre abonnement NOS CV TV est actif. Merci ❤'); }); } catch (e) {}
 
   // Touche Entrée dans un formulaire d'inscription ou de contact
   window.addEventListener('submit', function (ev) {
