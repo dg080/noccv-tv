@@ -1,4 +1,6 @@
 User-agent: *
 Allow: /
+Disallow: /depots/
+Disallow: /envoyer.php
 
 Sitemap: https://noscv-tv.com/sitemap.xml
