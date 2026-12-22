@@ -2,6 +2,7 @@
 (function () {
   var KEY = 'noscvtv-intro-vue';
   try { if (sessionStorage.getItem(KEY)) return; sessionStorage.setItem(KEY, '1'); } catch (e) {}
+  try { if (document.referrer && new URL(document.referrer).host === location.host) return; } catch (e) {}
   var reduit = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   var css = document.createElement('style');
