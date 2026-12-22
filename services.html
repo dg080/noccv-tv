@@ -378,7 +378,7 @@ function modal(inner) {
 const getList = () => ls.get('noscv_liste', []);
 function paintList(b) {
   try { const it = JSON.parse(b.getAttribute('data-item')); const on = getList().some((x) => x.href === it.href);
-    b.textContent = on ? '✓ Dans ma liste' : '+ Ma liste'; b.setAttribute('aria-pressed', on ? 'true' : 'false'); } catch (e) {}
+    if (b.hasAttribute('data-heart')) { b.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="' + (on ? 'currentColor' : 'none') + '" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.5-9.2C1 8.3 3.2 4.5 7 4.5c2.1 0 3.6 1.2 5 3 1.4-1.8 2.9-3 5-3 3.8 0 6 3.8 4.5 7.3C19.5 16.4 12 21 12 21z"/></svg>'; b.setAttribute('aria-label', on ? 'Retirer de mes favoris' : 'Ajouter à mes favoris'); b.style.color = on ? 'var(--color-magenta)' : 'var(--color-white)'; } else b.textContent = on ? '✓ Dans ma liste' : '+ Ma liste'; b.setAttribute('aria-pressed', on ? 'true' : 'false'); } catch (e) {}
 }
 D.__noscvPaint = () => D.querySelectorAll('[data-act="liste"]').forEach(paintList);
 setTimeout(D.__noscvPaint, 0);
