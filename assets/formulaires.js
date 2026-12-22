@@ -58,7 +58,8 @@
   function contact(b) {
     var c = boite(b);
     var champs = [].slice.call(c.querySelectorAll('input, textarea, select')).filter(function (x) { return x.type !== 'checkbox' && x.type !== 'hidden' && x.type !== 'file'; });
-    if (champs.some(function (x) { return !x.value.trim(); })) return;
+    var requis = champs.some(function (x) { return x.required; }) ? champs.filter(function (x) { return x.required; }) : champs;
+    if (requis.some(function (x) { return !x.value.trim(); })) return;
     var mail = champs.filter(function (x) { return x.type === 'email'; })[0];
     if (mail && !mailOk(mail.value)) return;
     var fd = new FormData();

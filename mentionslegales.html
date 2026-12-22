@@ -228,10 +228,10 @@ function subscribe(b) {
 }
 function contact(b) {
   const c = box(b); const req = [...c.querySelectorAll('input, textarea, select')].filter((x) => x.type !== 'checkbox' && x.type !== 'hidden');
-  const empty = req.find((x) => !x.value.trim()); if (empty) { toast('Merci de remplir tous les champs.'); empty.focus(); return; }
+  const need = req.some((x) => x.required) ? req.filter((x) => x.required) : req; const empty = need.find((x) => !x.value.trim()); if (empty) { toast('Merci de remplir tous les champs obligatoires.'); empty.focus(); return; }
   const mail = req.find((x) => x.type === 'email'); if (mail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail.value)) { toast('Entrez une adresse e-mail valide.'); mail.focus(); return; }
   const l = ls.get('noscv_messages', []); l.push(Object.fromEntries(req.map((x, i) => [x.name || x.id || ('champ' + i), x.value]))); ls.set('noscv_messages', l);
-  req.forEach((x) => { x.value = ''; }); toast('Message envoyé, merci ! Nous vous répondrons rapidement.');
+  req.forEach((x) => { if (x.tagName !== 'SELECT' && x.type !== 'hidden') x.value = ''; }); toast('Message envoyé, merci ! Nous vous répondrons rapidement.');
 }
 // Direct : son et plein écran
 function mute() { const v = D.querySelector('video'); if (!v) { toast('Lancez d’abord la vidéo.'); return; } v.muted = !v.muted; toast(v.muted ? 'Son coupé' : 'Son activé'); }
