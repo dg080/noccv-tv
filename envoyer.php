@@ -90,7 +90,7 @@ if (!empty($_FILES)) {
 }
 
 // Corps du message
-$etiquettes = ['nom_famille' => 'Nom', 'nom' => 'Nom / titre', 'prenom' => 'Prénom', 'email' => 'E-mail', 'telephone' => 'Téléphone', 'message' => 'Message', 'categorie' => 'Catégorie', 'pays' => 'Pays', 'ville' => 'Ville', 'tarif' => 'Tarif', 'description' => 'Description', 'lien' => 'Lien', 'artiste' => 'Artiste', 'formule' => 'Formule', 'date' => 'Date', 'heure' => 'Heure', 'statut' => 'Statut', 'date_paiement' => 'Date du paiement', 'publication' => 'Publication concernée'];
+$etiquettes = ['nom_famille' => 'Nom', 'nom' => 'Nom / titre', 'prenom' => 'Prénom', 'email' => 'E-mail', 'telephone' => 'Téléphone', 'message' => 'Message', 'categorie' => 'Catégorie', 'pays' => 'Pays', 'ville' => 'Ville', 'tarif' => 'Tarif', 'description' => 'Description', 'lien' => 'Lien', 'artiste' => 'Artiste', 'formule' => 'Formule', 'date' => 'Date', 'heure' => 'Heure', 'statut' => 'Statut', 'createur' => 'Nom de créateur (chaîne)', 'date_paiement' => 'Date du paiement', 'publication' => 'Publication concernée'];
 $corps = $sujetBase . "\n";
 if ($titre) $corps .= "Concerne : $titre\n";
 if ($page) $corps .= "Page : $page\n";
