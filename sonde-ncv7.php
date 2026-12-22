@@ -1,1 +1,1 @@
-<?php header('Content-Type: text/plain'); echo 'PHP '.PHP_VERSION."\n"; echo 'PDO: '.implode(',', class_exists('PDO')?PDO::getAvailableDrivers():[])."\n"; echo 'sqlite3: '.(class_exists('SQLite3')?'oui':'non')."\n"; echo 'sessions: '.(function_exists('session_start')?'oui':'non')."\n"; echo 'curl: '.(function_exists('curl_init')?'oui':'non')."\n"; echo 'ecriture: '.(is_writable(__DIR__)?'oui':'non')."\n";
+<?php // retiré

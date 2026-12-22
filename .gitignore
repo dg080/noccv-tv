@@ -1,2 +1,6 @@
 depots/*
 !depots/.htaccess
+donnees/*
+!donnees/.htaccess
+medias/*
+!medias/.htaccess

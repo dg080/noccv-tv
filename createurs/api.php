@@ -1,0 +1,257 @@
+<?php
+// NOS CV TV – Espace créateur : comptes, publications, validation
+date_default_timezone_set('Europe/Paris');
+header('Content-Type: application/json; charset=utf-8');
+header('X-Robots-Tag: noindex');
+header('Cache-Control: no-store');
+
+const SITE = 'https://noscv-tv.com';
+const EXPED = 'contact@noscv-tv.com';
+const ADMIN = 'contact@noscv-tv.com';
+const ADMINS = ['contact@noscv-tv.com', 'dgnoscvtv@gmail.com'];
+define('DATA', dirname(__DIR__) . '/donnees');
+define('MEDIAS', dirname(__DIR__) . '/medias');
+
+// Types de publication : prix, lien de paiement Stripe, validation par l'équipe, page du site
+const TYPES = [
+  'annonce'   => ['nom' => 'Annonce de service', 'prix' => 2,  'stripe' => 'https://buy.stripe.com/fZubJ3gf3bir6arclbfw400', 'valider' => false, 'page' => 'services.html'],
+  'evenement' => ['nom' => 'Événement',          'prix' => 2,  'stripe' => 'https://buy.stripe.com/fZubJ3gf3bir6arclbfw400', 'valider' => false, 'page' => 'agenda.html'],
+  'histoire'  => ['nom' => 'Histoire',           'prix' => 2,  'stripe' => 'https://buy.stripe.com/fZubJ3gf3bir6arclbfw400', 'valider' => false, 'page' => 'diaspora.html'],
+  'podcast'   => ['nom' => 'Podcast',            'prix' => 2,  'stripe' => 'https://buy.stripe.com/fZubJ3gf3bir6arclbfw400', 'valider' => false, 'page' => 'podcasts.html'],
+  'boutique'  => ['nom' => 'Produit en boutique','prix' => 2,  'stripe' => 'https://buy.stripe.com/fZubJ3gf3bir6arclbfw400', 'valider' => false, 'page' => 'boutique.html'],
+  'video'     => ['nom' => 'Vidéo',              'prix' => 0,  'stripe' => '',                                                 'valider' => true,  'page' => 'replay.html'],
+  'morceau'   => ['nom' => 'Morceau',            'prix' => 20, 'stripe' => 'https://buy.stripe.com/00w28t7Ix1HRgP5gBrfw401', 'valider' => true,  'page' => 'musique.html'],
+  'clip'      => ['nom' => 'Clip',               'prix' => 50, 'stripe' => 'https://buy.stripe.com/cNi9AV0g5cmv56n2KBfw402', 'valider' => true,  'page' => 'musique.html'],
+];
+
+function sortir($data, $code = 200) { http_response_code($code); echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); exit; }
+function erreur($msg, $code = 400) { sortir(['ok' => false, 'message' => $msg], $code); }
+function txt($v, $max = 300) { $v = is_string($v) ? $v : ''; $v = str_replace("\0", '', $v); $v = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F]/u', '', $v); return mb_substr(trim($v), 0, $max); }
+function ligne($v, $max = 200) { return preg_replace('/\s+/u', ' ', txt($v, $max)); }
+
+if (!is_dir(DATA)) @mkdir(DATA, 0755, true);
+if (!is_dir(MEDIAS)) @mkdir(MEDIAS, 0755, true);
+
+// Lecture / écriture des fichiers de données, sous verrou
+$VERROU = fopen(DATA . '/.verrou', 'c');
+function lire($nom) { $f = DATA . "/$nom.json"; if (!is_file($f)) return []; $d = json_decode(file_get_contents($f), true); return is_array($d) ? $d : []; }
+function ecrire($nom, $d) { $f = DATA . "/$nom.json"; $t = "$f.tmp"; file_put_contents($t, json_encode($d, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT)); rename($t, $f); }
+function verrou($ecrire = false) { global $VERROU; flock($VERROU, $ecrire ? LOCK_EX : LOCK_SH); }
+
+function envoyerMail($a, $sujet, $corps) {
+  $h = "From: NOS CV TV <" . EXPED . ">\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n";
+  return @mail($a, '=?UTF-8?B?' . base64_encode($sujet) . '?=', chunk_split(base64_encode($corps)), $h, '-f' . EXPED);
+}
+
+// Session
+session_name('ncv_createur');
+session_set_cookie_params(['lifetime' => 60 * 60 * 24 * 30, 'path' => '/', 'secure' => !empty($_SERVER['HTTPS']), 'httponly' => true, 'samesite' => 'Lax']);
+ini_set('session.gc_maxlifetime', (string)(60 * 60 * 24 * 30));
+session_start();
+$moi = $_SESSION['email'] ?? '';
+$estAdmin = $moi && in_array($moi, ADMINS, true);
+
+$action = $_GET['action'] ?? '';
+$methode = $_SERVER['REQUEST_METHOD'];
+if ($methode === 'POST' && ($_SERVER['HTTP_X_NCV'] ?? '') !== '1') erreur('Requête refusée.', 403);
+
+function limite($cle, $max, $fenetre) {
+  $f = sys_get_temp_dir() . '/ncv_lim_' . md5($cle);
+  $e = @json_decode(@file_get_contents($f), true) ?: ['t' => time(), 'n' => 0];
+  if (time() - $e['t'] > $fenetre) $e = ['t' => time(), 'n' => 0];
+  $e['n']++; @file_put_contents($f, json_encode($e));
+  return $e['n'] <= $max;
+}
+function slugifier($s) {
+  $s = iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $s) ?: $s;
+  $s = strtolower(preg_replace('/[^A-Za-z0-9]+/', '-', $s));
+  return trim($s, '-') ?: 'createur';
+}
+function profilPublic($c) { return ['nom' => $c['nom'] ?? '', 'slug' => $c['slug'] ?? '', 'bio' => $c['bio'] ?? '', 'ville' => $c['ville'] ?? '']; }
+function itemPublic($p, $comptes) {
+  $c = $comptes[$p['email']] ?? [];
+  $q = $p; unset($q['email'], $q['paiement']);
+  $q['createur'] = profilPublic($c);
+  return $q;
+}
+function besoinConnexion() { global $moi; if (!$moi) erreur('Connectez-vous d’abord.', 401); }
+
+switch ($action) {
+
+// 1. Recevoir un code de connexion par e-mail
+case 'code':
+  $email = strtolower(ligne($_POST['email'] ?? '', 120));
+  if (!filter_var($email, FILTER_VALIDATE_EMAIL)) erreur('Adresse e-mail invalide.');
+  $ip = $_SERVER['REMOTE_ADDR'] ?? '';
+  if (!limite("code:$email", 5, 3600) || !limite("codeip:$ip", 20, 3600)) erreur('Trop de demandes. Réessayez dans une heure.', 429);
+  $code = (string)random_int(100000, 999999);
+  verrou(true); $codes = lire('codes');
+  foreach ($codes as $k => $v) if ($v['exp'] < time()) unset($codes[$k]);
+  $codes[$email] = ['h' => password_hash($code, PASSWORD_DEFAULT), 'exp' => time() + 900, 'essais' => 0];
+  ecrire('codes', $codes); verrou(false);
+  $ok = envoyerMail($email, "Votre code de connexion NOS CV TV : $code",
+    "Bonjour,\n\nVoici votre code pour entrer dans votre espace créateur NOS CV TV :\n\n    $code\n\nIl est valable 15 minutes. Si vous n’avez rien demandé, ignorez simplement ce message.\n\nL’équipe NOS CV TV\n" . SITE);
+  if (!$ok) erreur('L’e-mail n’a pas pu partir. Réessayez dans un instant.', 500);
+  sortir(['ok' => true]);
+
+// 2. Se connecter avec le code
+case 'connexion':
+  $email = strtolower(ligne($_POST['email'] ?? '', 120));
+  $code = preg_replace('/\D/', '', $_POST['code'] ?? '');
+  verrou(true); $codes = lire('codes'); $c = $codes[$email] ?? null;
+  if (!$c || $c['exp'] < time()) { verrou(false); erreur('Ce code a expiré. Demandez-en un nouveau.'); }
+  if ($c['essais'] >= 5) { unset($codes[$email]); ecrire('codes', $codes); verrou(false); erreur('Trop d’essais. Demandez un nouveau code.'); }
+  if (!password_verify($code, $c['h'])) { $codes[$email]['essais']++; ecrire('codes', $codes); verrou(false); erreur('Code incorrect.'); }
+  unset($codes[$email]); ecrire('codes', $codes);
+  $comptes = lire('comptes');
+  if (!isset($comptes[$email])) $comptes[$email] = ['nom' => '', 'slug' => '', 'bio' => '', 'ville' => '', 'cree' => date('c')];
+  ecrire('comptes', $comptes); verrou(false);
+  session_regenerate_id(true); $_SESSION['email'] = $email;
+  sortir(['ok' => true]);
+
+case 'deconnexion':
+  $_SESSION = []; session_destroy(); sortir(['ok' => true]);
+
+// 3. Mon compte
+case 'moi':
+  if (!$moi) sortir(['ok' => true, 'connecte' => false]);
+  verrou(); $comptes = lire('comptes'); verrou(false);
+  sortir(['ok' => true, 'connecte' => true, 'email' => $moi, 'admin' => $estAdmin, 'profil' => profilPublic($comptes[$moi] ?? []), 'types' => TYPES]);
+
+case 'profil':
+  besoinConnexion();
+  $nom = ligne($_POST['nom'] ?? '', 60); if (mb_strlen($nom) < 2) erreur('Indiquez votre nom de créateur.');
+  verrou(true); $comptes = lire('comptes');
+  $slug = $comptes[$moi]['slug'] ?? '';
+  if (!$slug || slugifier($nom) !== preg_replace('/-\d+$/', '', $slug)) {
+    $base = slugifier($nom); $slug = $base; $i = 2;
+    $pris = array_column(array_filter($comptes, fn($c, $e) => $e !== $moi, ARRAY_FILTER_USE_BOTH), 'slug');
+    while (in_array($slug, $pris, true)) $slug = $base . '-' . $i++;
+  }
+  $comptes[$moi] = array_merge($comptes[$moi] ?? [], ['nom' => $nom, 'slug' => $slug, 'bio' => txt($_POST['bio'] ?? '', 600), 'ville' => ligne($_POST['ville'] ?? '', 60)]);
+  ecrire('comptes', $comptes); verrou(false);
+  sortir(['ok' => true, 'profil' => profilPublic($comptes[$moi])]);
+
+// 4. Mes publications
+case 'mes':
+  besoinConnexion();
+  verrou(); $pubs = lire('publications'); verrou(false);
+  $mes = array_values(array_filter($pubs, fn($p) => $p['email'] === $moi));
+  usort($mes, fn($a, $b) => strcmp($b['cree'], $a['cree']));
+  sortir(['ok' => true, 'publications' => $mes]);
+
+// 5. Publier
+case 'publier':
+  besoinConnexion();
+  if (!limite("pub:$moi", 30, 86400)) erreur('Trop de publications aujourd’hui.', 429);
+  $type = $_POST['type'] ?? ''; if (!isset(TYPES[$type])) erreur('Type de publication inconnu.');
+  $T = TYPES[$type];
+  $titre = ligne($_POST['titre'] ?? '', 120); if (mb_strlen($titre) < 3) erreur('Le titre est obligatoire.');
+  $desc = txt($_POST['description'] ?? '', 3000); if (mb_strlen($desc) < 10) erreur('Ajoutez une description d’au moins 10 caractères.');
+  $lien = ligne($_POST['lien'] ?? '', 300);
+  if ($lien && !preg_match('#^https://#i', $lien)) erreur('Le lien doit commencer par https://');
+  if (in_array($type, ['video', 'morceau', 'clip', 'podcast'], true) && !$lien) erreur('Ajoutez le lien de votre contenu (YouTube, SoundCloud, Spotify…).');
+  verrou(); $comptes = lire('comptes'); verrou(false);
+  if (empty($comptes[$moi]['nom'])) erreur('Renseignez d’abord votre nom de créateur.');
+  $id = date('ymd') . '-' . bin2hex(random_bytes(4));
+  $ref = $T['prix'] > 0 ? 'NCV-' . strtoupper(substr($id, 0, 6) . '-' . substr($id, 7, 4)) : '';
+  // Photos
+  $photos = [];
+  if (!empty($_FILES['photos'])) {
+    $f = $_FILES['photos']; $n = is_array($f['name']) ? count($f['name']) : 0;
+    for ($i = 0; $i < min($n, 6); $i++) {
+      if (($f['error'][$i] ?? 4) !== UPLOAD_ERR_OK) continue;
+      if ($f['size'][$i] > 8 * 1024 * 1024) erreur('Une photo dépasse 8 Mo.');
+      $info = @getimagesize($f['tmp_name'][$i]);
+      $ext = [IMAGETYPE_JPEG => 'jpg', IMAGETYPE_PNG => 'png', IMAGETYPE_WEBP => 'webp'][$info[2] ?? 0] ?? null;
+      if (!$ext) erreur('Les photos doivent être en JPG, PNG ou WebP.');
+      $dir = MEDIAS . "/$id"; if (!is_dir($dir)) @mkdir($dir, 0755, true);
+      $nom = sprintf('%02d-%s.%s', $i + 1, bin2hex(random_bytes(4)), $ext);
+      if (move_uploaded_file($f['tmp_name'][$i], "$dir/$nom")) $photos[] = "medias/$id/$nom";
+    }
+  }
+  $statut = $T['valider'] ? 'en_attente' : 'en_ligne';
+  $pub = [
+    'id' => $id, 'email' => $moi, 'type' => $type, 'titre' => $titre, 'description' => $desc,
+    'ville' => ligne($_POST['ville'] ?? '', 80), 'lien' => $lien, 'prix_affiche' => ligne($_POST['prix'] ?? '', 40),
+    'date' => preg_match('/^\d{4}-\d{2}-\d{2}$/', $_POST['date'] ?? '') ? $_POST['date'] : '',
+    'telephone' => ligne($_POST['telephone'] ?? '', 30), 'contact_email' => filter_var($_POST['contact_email'] ?? '', FILTER_VALIDATE_EMAIL) ? $_POST['contact_email'] : '',
+    'photos' => $photos, 'statut' => $statut, 'reference' => $ref,
+    'paiement' => $T['prix'] > 0 ? 'a_verifier' : 'gratuit', 'cree' => date('c'), 'mise_en_avant' => '',
+  ];
+  verrou(true); $pubs = lire('publications'); $pubs[] = $pub; ecrire('publications', $pubs); verrou(false);
+  $nomC = $comptes[$moi]['nom'];
+  envoyerMail(ADMIN, ($ref ? "[$ref] " : '') . "Espace créateur : " . $T['nom'] . " – $titre – $nomC",
+    "Nouvelle publication depuis l’espace créateur.\n\nType : {$T['nom']}\nTitre : $titre\nCréateur : $nomC ($moi)\n" .
+    ($ref ? "Référence de paiement : $ref ({$T['prix']} €)\n" : "Publication gratuite\n") .
+    ($T['valider'] ? "\n→ À VALIDER : elle n’apparaîtra qu’après votre accord.\n" : "\n→ Déjà en ligne. Vérifiez le paiement dans Stripe avec la référence ; sinon retirez-la.\n") .
+    "\nPage d’administration : " . SITE . "/admin-ncv.html\n");
+  $url = $T['stripe'] ? $T['stripe'] . '?client_reference_id=' . rawurlencode($ref) . '&prefilled_email=' . rawurlencode($moi) : '';
+  sortir(['ok' => true, 'publication' => $pub, 'paiement_url' => $url]);
+
+case 'supprimer':
+  besoinConnexion();
+  $id = preg_replace('/[^a-z0-9-]/', '', $_POST['id'] ?? '');
+  verrou(true); $pubs = lire('publications'); $trouve = false;
+  foreach ($pubs as $k => $p) if ($p['id'] === $id && ($p['email'] === $moi || $estAdmin)) { $trouve = true; unset($pubs[$k]); }
+  if ($trouve) ecrire('publications', array_values($pubs)); verrou(false);
+  if (!$trouve) erreur('Publication introuvable.', 404);
+  $dir = MEDIAS . "/$id"; if ($id && is_dir($dir)) { foreach (glob("$dir/*") as $f) @unlink($f); @rmdir($dir); }
+  sortir(['ok' => true]);
+
+// 6. Données publiques (pour les pages du site)
+case 'public':
+  verrou(); $pubs = lire('publications'); $comptes = lire('comptes'); verrou(false);
+  $types = array_filter(explode(',', $_GET['types'] ?? ''));
+  $u = $_GET['u'] ?? '';
+  $out = [];
+  foreach ($pubs as $p) {
+    if ($p['statut'] !== 'en_ligne') continue;
+    if ($types && !in_array($p['type'], $types, true)) continue;
+    if ($u && ($comptes[$p['email']]['slug'] ?? '') !== $u) continue;
+    $out[] = itemPublic($p, $comptes);
+  }
+  $now = date('c');
+  usort($out, function ($a, $b) use ($now) {
+    $ma = ($a['mise_en_avant'] ?? '') > $now ? 1 : 0; $mb = ($b['mise_en_avant'] ?? '') > $now ? 1 : 0;
+    return $mb <=> $ma ?: strcmp($b['cree'], $a['cree']);
+  });
+  $profil = null;
+  if ($u) foreach ($comptes as $c) if (($c['slug'] ?? '') === $u) $profil = profilPublic($c);
+  header('Cache-Control: public, max-age=60');
+  sortir(['ok' => true, 'publications' => $out, 'createur' => $profil]);
+
+case 'item':
+  $id = preg_replace('/[^a-z0-9-]/', '', $_GET['id'] ?? '');
+  verrou(); $pubs = lire('publications'); $comptes = lire('comptes'); verrou(false);
+  foreach ($pubs as $p) if ($p['id'] === $id && ($p['statut'] === 'en_ligne' || $p['email'] === $moi || $estAdmin)) sortir(['ok' => true, 'publication' => itemPublic($p, $comptes)]);
+  erreur('Cette publication n’existe pas ou n’est plus en ligne.', 404);
+
+// 7. Administration
+case 'admin_liste':
+  if (!$estAdmin) erreur('Accès réservé.', 403);
+  verrou(); $pubs = lire('publications'); $comptes = lire('comptes'); verrou(false);
+  foreach ($pubs as &$p) $p['createur'] = profilPublic($comptes[$p['email']] ?? []); unset($p);
+  usort($pubs, fn($a, $b) => strcmp($b['cree'], $a['cree']));
+  sortir(['ok' => true, 'publications' => $pubs, 'comptes' => count($comptes)]);
+
+case 'admin_statut':
+  if (!$estAdmin) erreur('Accès réservé.', 403);
+  $id = preg_replace('/[^a-z0-9-]/', '', $_POST['id'] ?? '');
+  $statut = $_POST['statut'] ?? ''; $paiement = $_POST['paiement'] ?? '';
+  verrou(true); $pubs = lire('publications'); $cible = null;
+  foreach ($pubs as &$p) if ($p['id'] === $id) {
+    if (in_array($statut, ['en_ligne', 'refuse', 'retire'], true)) $p['statut'] = $statut;
+    if (in_array($paiement, ['paye', 'a_verifier'], true)) $p['paiement'] = $paiement;
+    if (isset($_POST['mise_en_avant'])) { $j = (int)$_POST['mise_en_avant']; $p['mise_en_avant'] = $j > 0 ? date('c', time() + $j * 86400) : ''; }
+    $cible = $p;
+  } unset($p);
+  if ($cible) ecrire('publications', $pubs); verrou(false);
+  if (!$cible) erreur('Publication introuvable.', 404);
+  if ($statut === 'en_ligne') envoyerMail($cible['email'], 'Votre publication est en ligne sur NOS CV TV', "Bonjour,\n\nBonne nouvelle : « {$cible['titre']} » est maintenant en ligne.\n" . SITE . "/publication.html?id={$cible['id']}\n\nL’équipe NOS CV TV");
+  if ($statut === 'refuse') envoyerMail($cible['email'], 'Votre publication sur NOS CV TV', "Bonjour,\n\n« {$cible['titre']} » n’a pas été retenue pour la mise en ligne. Si vous avez payé, vous serez remboursé(e) en totalité.\nPour toute question : " . EXPED . "\n\nL’équipe NOS CV TV");
+  sortir(['ok' => true, 'publication' => $cible]);
+
+default:
+  erreur('Action inconnue.', 404);
+}
