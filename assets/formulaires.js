@@ -91,6 +91,19 @@
     var fd = new FormData(form);
     fd.append('_type', 'publication');
     fd.append('_titre', titrePage());
+    var payer = D.getElementById('pub-pay-btn');
+    if (payer && (window.__ncvClic === payer)) {
+      var ref = 'NCV-' + new Date().toISOString().slice(2, 10).replace(/-/g, '') + '-' + Math.random().toString(36).slice(2, 6).toUpperCase();
+      fd.append('_reference', ref);
+      var mel = form.querySelector('input[type="email"]');
+      ['stripe', 'stripeMorceau', 'stripeClip'].forEach(function (k) {
+        var u = payer.dataset[k]; if (!u) return;
+        u = u.split('?')[0] + '?client_reference_id=' + encodeURIComponent(ref) + (mel && mel.value.trim() ? '&prefilled_email=' + encodeURIComponent(mel.value.trim()) : '');
+        payer.dataset[k] = u;
+      });
+      var th = D.getElementById('pub-thanks');
+      if (th) { var r = th.querySelector('[data-ref]') || D.createElement('p'); r.setAttribute('data-ref', ''); r.style.cssText = 'margin:8px 0 0;font-weight:600;color:var(--color-white)'; r.textContent = 'Votre numéro de référence : ' + ref + '. Gardez-le, il figure aussi sur votre paiement.'; th.appendChild(r); }
+    }
     var ph = D.getElementById('pub-photos'), vi = D.getElementById('pub-video');
     if (ph && ph.files) [].slice.call(ph.files, 0, 6).forEach(function (f) { fd.append('photos[]', f, f.name); });
     if (vi && vi.files && vi.files[0]) fd.append('video', vi.files[0], vi.files[0].name);
@@ -113,7 +126,7 @@
     var b = ev.target.closest && ev.target.closest('[data-act="contact"], [data-act="subscribe"], #pub-pay-btn, #pub-send');
     if (!b) return;
     try {
-      if (b.id === 'pub-pay-btn' || b.id === 'pub-send') publication();
+      if (b.id === 'pub-pay-btn' || b.id === 'pub-send') { window.__ncvClic = b; publication(); }
       else if (b.getAttribute('data-act') === 'contact') contact(b);
       else inscription(b);
     } catch (e) {}

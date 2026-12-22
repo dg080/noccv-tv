@@ -35,6 +35,8 @@ $etat['n']++;
 $type = ligne($_POST['_type'] ?? 'message');
 $page = ligne($_POST['_page'] ?? '');
 $titre = ligne($_POST['_titre'] ?? '');
+$reference = preg_replace('/[^A-Z0-9-]/', '', strtoupper($_POST['_reference'] ?? ''));
+$reference = substr($reference, 0, 20);
 
 $types = [
     'contact' => 'Nouveau message (page Contact)',
@@ -92,6 +94,7 @@ if (!empty($_FILES)) {
 // Corps du message
 $etiquettes = ['nom_famille' => 'Nom', 'nom' => 'Nom / titre', 'prenom' => 'Prénom', 'email' => 'E-mail', 'telephone' => 'Téléphone', 'message' => 'Message', 'categorie' => 'Catégorie', 'pays' => 'Pays', 'ville' => 'Ville', 'tarif' => 'Tarif', 'description' => 'Description', 'lien' => 'Lien', 'artiste' => 'Artiste', 'formule' => 'Formule', 'date' => 'Date', 'heure' => 'Heure', 'statut' => 'Statut', 'createur' => 'Nom de créateur (chaîne)', 'date_paiement' => 'Date du paiement', 'publication' => 'Publication concernée'];
 $corps = $sujetBase . "\n";
+if ($reference) $corps .= "Référence de paiement : $reference\n";
 if ($titre) $corps .= "Concerne : $titre\n";
 if ($page) $corps .= "Page : $page\n";
 $corps .= "Reçu le " . date('d/m/Y à H:i') . "\n\n";
@@ -99,12 +102,14 @@ foreach ($champs as $k => $v) {
     $lib = ($k === 'nom' && $type !== 'publication') ? 'Nom' : ($etiquettes[$k] ?? ucfirst(str_replace('_', ' ', $k)));
     $corps .= (strpos($v, "\n") !== false) ? "$lib :\n$v\n\n" : "$lib : $v\n";
 }
-if ($type === 'publication') $corps .= "\nPaiement : à vérifier dans votre tableau de bord Stripe avant de publier.\n";
+if ($type === 'publication') $corps .= $reference
+    ? "\nPaiement : dans Stripe, le paiement de cette personne porte la même référence ($reference) et son e-mail. Pas de paiement avec cette référence = pas encore payé.\n"
+    : "\nPaiement : à vérifier dans votre tableau de bord Stripe avant de publier (publication gratuite si c’est une émission).\n";
 if ($liens) $corps .= "\nFichiers envoyés :\n" . implode("\n", $liens) . "\n";
 if ($emailClient) $corps .= "\nPour répondre, cliquez simplement sur « Répondre ».\n";
 
 $qui = trim(($champs['prenom'] ?? '') . ' ' . ($champs['nom_famille'] ?? ($type === 'publication' ? '' : ($champs['nom'] ?? ''))));
-$sujet = $sujetBase . ($titre ? " – $titre" : '') . ($qui ? " – $qui" : '');
+$sujet = ($reference ? "[$reference] " : '') . $sujetBase . ($titre ? " – $titre" : '') . ($qui ? " – $qui" : '');
 $sujetEnc = '=?UTF-8?B?' . base64_encode(ligne($sujet)) . '?=';
 
 $entetes = "From: NOS CV TV <" . EXPED . ">\r\n";
