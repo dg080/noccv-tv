@@ -1,0 +1,18 @@
+# Sauvegarde automatique chaque nuit vers minuit (heure de Paris)
+name: Sauvegarde de nuit
+on:
+  schedule:
+    - cron: "0 23 * * *"
+  workflow_dispatch:
+jobs:
+  sauvegarder:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q paramiko
+      - name: Sauvegarder les données sur le serveur
+        env:
+          HOTE: access-5022177180.webspace-host.com
+          UTILISATEUR: su711604
+          MOT_DE_PASSE: ${{ secrets.SFTP_PASSWORD }}
+        run: python3 .github/sauvegarder.py

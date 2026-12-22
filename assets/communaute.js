@@ -15,7 +15,7 @@
     var st = 'display:block;width:100%;aspect-ratio:' + (ratio || '16 / 10') + ';object-fit:cover';
     if (p.photos && p.photos[0]) return h('img', { src: p.photos[0], alt: '', loading: 'lazy', style: st });
     var yt = idYoutube(p.lien);
-    if (yt) return h('img', { src: 'https://i.ytimg.com/vi/' + yt + '/hqdefault.jpg', alt: '', loading: 'lazy', style: st });
+    if (yt && window.NCVConsent && NCVConsent.externe()) return h('img', { src: 'https://i.ytimg.com/vi/' + yt + '/hqdefault.jpg', alt: '', loading: 'lazy', style: st });
     return h('span', { 'aria-hidden': 'true', style: 'display:flex;align-items:center;justify-content:center;aspect-ratio:' + (ratio || '16 / 10') + ';background:linear-gradient(135deg,var(--color-magenta),var(--color-purple));font-family:var(--font-title);font-weight:800;font-size:28px', text: (p.createur && p.createur.nom || '?').slice(0, 2).toUpperCase() });
   }
   function idYoutube(u) { var m = (u || '').match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([\w-]{11})/); return m ? m[1] : ''; }
@@ -58,7 +58,17 @@
       D.title = 'NOS CV TV – ' + p.titre;
       var bc = D.getElementById('fil-titre'); if (bc) bc.textContent = p.titre;
       var yt = idYoutube(p.lien), media;
-      if (yt) media = h('div', { style: 'position:relative;aspect-ratio:16 / 9;border-radius:14px;overflow:hidden;border:1px solid var(--color-blue)' }, [h('iframe', { src: 'https://www.youtube-nocookie.com/embed/' + yt, title: p.titre, allow: 'accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen', allowfullscreen: 'true', loading: 'lazy', style: 'position:absolute;inset:0;width:100%;height:100%;border:0' })]);
+      function lecteur() { return h('iframe', { src: 'https://www.youtube-nocookie.com/embed/' + yt, title: p.titre, allow: 'accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen', allowfullscreen: 'true', loading: 'lazy', style: 'position:absolute;inset:0;width:100%;height:100%;border:0' }); }
+      if (yt) {
+        media = h('div', { style: 'position:relative;aspect-ratio:16 / 9;border-radius:14px;overflow:hidden;border:1px solid var(--color-blue);background:linear-gradient(135deg,var(--color-navy),var(--color-purple))' });
+        if (window.NCVConsent && !NCVConsent.externe()) {
+          var bloc = h('div', { style: 'position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:20px;text-align:center' }, [
+            h('p', { style: 'margin:0;max-width:420px;font-size:14px;line-height:1.5', text: 'Cette vidéo est hébergée sur YouTube, qui peut déposer des cookies. Acceptez les contenus externes pour la regarder ici.' })]);
+          var bt = h('button', { type: 'button', style: 'height:44px;padding:0 20px;border-radius:999px;border:0;background:var(--color-magenta);color:var(--color-white);font:inherit;font-weight:700;cursor:pointer', text: '▶ Afficher la vidéo' });
+          bt.addEventListener('click', function () { NCVConsent.demander(function (ok) { if (ok) { media.textContent = ''; media.appendChild(lecteur()); } }); });
+          bloc.appendChild(bt); media.appendChild(bloc);
+        } else media.appendChild(lecteur());
+      }
       var photos = p.photos || [];
       var grande = photos.length ? h('img', { src: photos[0], alt: p.titre, style: 'display:block;width:100%;aspect-ratio:4 / 3;object-fit:cover;border-radius:14px;border:1px solid var(--color-blue)' }) : null;
       var mini = photos.length > 1 ? h('div', { style: 'display:flex;gap:8px;overflow-x:auto' }, photos.map(function (src, i) {

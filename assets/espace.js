@@ -48,8 +48,8 @@
       });
     } } }, [champ('Votre adresse e-mail', email, 'Nous vous envoyons un code à 6 chiffres. Pas de mot de passe à retenir.'), bouton, msg]);
     racine.appendChild(h('div', { style: S.carte + ';max-width:480px;margin:0 auto;display:flex;flex-direction:column;gap:18px' }, [
-      h('h2', { style: 'margin:0;font-family:var(--font-title);font-size:24px', text: MODE === 'admin' ? 'Administration' : 'Connexion à votre espace' }),
-      MODE === 'admin' ? h('p', { style: 'margin:0;color:var(--color-light-gray);font-size:14px', text: 'Réservé à l’équipe NOS CV TV.' }) : h('p', { style: 'margin:0;color:var(--color-light-gray);font-size:14px;line-height:1.5', text: 'Créez votre compte ou connectez-vous avec votre e-mail. Vous publiez, suivez et supprimez vous-même vos contenus.' }),
+      h('h2', { style: 'margin:0;font-family:var(--font-title);font-size:24px', text: MODE === 'admin' ? 'Administration' : 'Mon compte NOS CV TV' }),
+      MODE === 'admin' ? h('p', { style: 'margin:0;color:var(--color-light-gray);font-size:14px', text: 'Réservé à l’équipe NOS CV TV.' }) : h('p', { style: 'margin:0;color:var(--color-light-gray);font-size:14px;line-height:1.5', text: 'Inscrivez-vous ou connectez-vous avec votre e-mail. Profil membre pour suivre vos favoris, ou profil créateur pour publier vous-même vos contenus.' }),
       f]));
     email.focus();
   }
@@ -73,34 +73,62 @@
   function entete() {
     var p = etat.moi.profil;
     return h('div', { style: 'display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:22px' }, [
-      h('div', {}, [h('h2', { style: 'margin:0;font-family:var(--font-title);font-size:26px', text: 'Bonjour ' + (p.nom || '') }), h('p', { style: 'margin:4px 0 0;color:var(--color-light-gray);font-size:13px', text: etat.moi.email })]),
+      h('div', {}, [h('h2', { style: 'margin:0;font-family:var(--font-title);font-size:26px', text: 'Bonjour ' + (p.prenom || p.nom || '') }), h('p', { style: 'margin:4px 0 0;color:var(--color-light-gray);font-size:13px', text: etat.moi.email })]),
       h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' }, [
-        p.slug ? h('a', { href: 'createur.html?u=' + encodeURIComponent(p.slug), style: S.contour, text: 'Ma page publique' }) : null,
+        p.slug && p.type === 'createur' ? h('a', { href: 'createur.html?u=' + encodeURIComponent(p.slug), style: S.contour, text: 'Ma page publique' }) : null,
         h('button', { type: 'button', style: S.contour, text: 'Mon profil', on: { click: function () { ecranProfil(); } } }),
         etat.moi.admin && MODE !== 'admin' ? h('a', { href: 'admin-ncv.html', style: S.contour, text: 'Administration' }) : null,
         h('button', { type: 'button', style: S.contour, text: 'Se déconnecter', on: { click: function () { api('deconnexion', null, 'POST').then(function () { location.reload(); }); } } })])]);
   }
   function ecranProfil() {
-    vider(); var p = etat.moi.profil;
-    var nom = h('input', { style: S.champ, value: p.nom || '', placeholder: 'Ex. : Studio Kriola, Maria Fortes…', maxlength: '60' });
+    vider(); var p = etat.moi.profil, neuf = !p.prenom;
+    var prenom = h('input', { style: S.champ, value: p.prenom || '', maxlength: '40', autocomplete: 'given-name', required: true });
+    var nomF = h('input', { style: S.champ, value: p.nom_famille || '', maxlength: '40', autocomplete: 'family-name', required: true });
+    var type = p.type || '';
+    function carteType(val, titre, txt) {
+      var b = h('button', { type: 'button', 'data-v': val, style: 'flex:1 1 200px;display:flex;flex-direction:column;gap:4px;align-items:flex-start;text-align:left;padding:14px;border-radius:12px;border:1px solid var(--color-blue);background:var(--color-blue-dark);color:var(--color-white);font:inherit;cursor:pointer' }, [h('b', { style: 'font-size:15px', text: titre }), h('span', { style: 'font-size:13px;color:var(--color-light-gray);line-height:1.4', text: txt })]);
+      b.addEventListener('click', function () { type = val; peindre(); });
+      return b;
+    }
+    var types = h('div', { style: 'display:flex;gap:10px;flex-wrap:wrap' }, [carteType('membre', 'Profil membre', 'Je regarde, j’écoute, je garde mes favoris et je contacte les créateurs.'), carteType('createur', 'Profil créateur', 'Je publie mes vidéos, ma musique, mes annonces, mes événements ou ma boutique.')]);
+    var nom = h('input', { style: S.champ, value: (p.type === 'createur' && p.nom) || '', placeholder: 'Ex. : Studio Kriola. Sinon, votre prénom et votre nom.', maxlength: '60' });
+    var blocNom = champ('Nom de créateur (facultatif)', nom, 'Le nom affiché sur vos publications et sur votre page publique.');
     var ville = h('input', { style: S.champ, value: p.ville || '', placeholder: 'Ex. : Paris, France', maxlength: '60' });
-    var bio = h('textarea', { style: S.zone, maxlength: '600', placeholder: 'Présentez-vous en quelques lignes.' }); bio.value = p.bio || '';
+    var bio = h('textarea', { style: S.zone, maxlength: '600', placeholder: 'Quelques mots sur vous (facultatif).' }); bio.value = p.bio || '';
     var msg = h('div');
-    racine.appendChild(h('div', { style: S.carte + ';max-width:640px;margin:0 auto;display:flex;flex-direction:column;gap:18px' }, [
-      h('h2', { style: 'margin:0;font-family:var(--font-title);font-size:24px', text: p.nom ? 'Mon profil' : 'Bienvenue ! Présentez-vous' }),
+    function peindre() { [].forEach.call(types.children, function (x) { var on = x.getAttribute('data-v') === type; x.style.borderColor = on ? 'var(--color-magenta)' : 'var(--color-blue)'; x.style.background = on ? 'rgba(176,0,99,.25)' : 'var(--color-blue-dark)'; }); blocNom.style.display = type === 'createur' ? 'flex' : 'none'; }
+    racine.appendChild(h('div', { style: S.carte + ';max-width:680px;margin:0 auto;display:flex;flex-direction:column;gap:18px' }, [
+      h('h2', { style: 'margin:0;font-family:var(--font-title);font-size:24px', text: neuf ? 'Bienvenue ! Créez votre profil' : 'Mon profil' }),
       h('form', { style: 'display:flex;flex-direction:column;gap:16px', on: { submit: function (e) {
         e.preventDefault(); msg.textContent = '';
-        api('profil', { nom: nom.value, ville: ville.value, bio: bio.value }).then(function (r) { if (!r.ok) { msg.appendChild(avis(r.message, true)); return; } etat.moi.profil = r.profil; ecranCreateur(); });
-      } } }, [champ('Nom de créateur *', nom, 'C’est le nom affiché sur le site, par exemple le nom de votre chaîne ou de votre boutique.'), champ('Ville et pays', ville), champ('Présentation', bio),
-        h('div', { style: 'display:flex;gap:10px;flex-wrap:wrap' }, [h('button', { type: 'submit', style: S.rose, text: 'Enregistrer' }), p.nom ? h('button', { type: 'button', style: S.contour + ';height:46px', text: 'Annuler', on: { click: ecranCreateur } }) : null]), msg])]));
+        if (!type) { msg.appendChild(avis('Choisissez un profil membre ou créateur.', true)); return; }
+        api('profil', { prenom: prenom.value, nom_famille: nomF.value, type_compte: type, nom: nom.value, ville: ville.value, bio: bio.value }).then(function (r) { if (!r.ok) { msg.appendChild(avis(r.message, true)); return; } etat.moi.profil = r.profil; ecranCreateur(); });
+      } } }, [
+        h('div', { style: 'display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px' }, [champ('Prénom *', prenom), champ('Nom *', nomF)]),
+        h('div', { style: S.lab }, [h('span', { text: 'Type de profil *' }), types]),
+        blocNom, champ('Ville et pays (facultatif)', ville), champ('Bio (facultatif)', bio),
+        h('div', { style: 'display:flex;gap:10px;flex-wrap:wrap' }, [h('button', { type: 'submit', style: S.rose, text: 'Enregistrer' }), neuf ? null : h('button', { type: 'button', style: S.contour + ';height:46px', text: 'Annuler', on: { click: ecranCreateur } })]), msg,
+        neuf ? null : h('button', { type: 'button', style: S.contour + ';align-self:flex-start;border-color:var(--color-live)', text: 'Supprimer mon compte', on: { click: function () {
+          if (!confirm('Supprimer définitivement votre compte et toutes vos publications ? Cette action est irréversible.')) return;
+          api('supprimer_compte').then(function (r) { if (!r.ok) { alert(r.message); return; } location.href = 'accueil.html'; });
+        } } })])]));
+    peindre(); prenom.focus();
   }
   function onglets() {
     function b(id, t) { var on = etat.onglet === id; return h('button', { type: 'button', 'aria-pressed': on ? 'true' : 'false', style: 'height:42px;padding:0 18px;border-radius:999px;font:inherit;font-weight:700;font-size:14px;cursor:pointer;color:var(--color-white);border:1px solid ' + (on ? 'var(--color-magenta)' : 'var(--color-blue)') + ';background:' + (on ? 'var(--color-magenta)' : 'var(--color-blue-dark)'), text: t, on: { click: function () { etat.onglet = id; ecranCreateur(); } } }); }
     return h('div', { style: 'display:flex;gap:10px;margin-bottom:20px;flex-wrap:wrap' }, [b('publier', '+ Publier'), b('mes', 'Mes publications')]);
   }
   function ecranCreateur() {
-    if (!etat.moi.profil.nom) return ecranProfil();
-    vider(); racine.appendChild(entete()); racine.appendChild(onglets());
+    if (!etat.moi.profil.prenom) return ecranProfil();
+    vider(); racine.appendChild(entete());
+    if (etat.moi.profil.type !== 'createur') {
+      racine.appendChild(h('div', { style: S.carte + ';display:flex;flex-direction:column;gap:14px;max-width:680px' }, [
+        h('h3', { style: 'margin:0;font-family:var(--font-title);font-size:20px', text: 'Votre profil membre' }),
+        h('p', { style: 'margin:0;color:var(--color-light-gray);line-height:1.6', text: 'Retrouvez vos vidéos, émissions et morceaux enregistrés dans Ma liste. Vous voulez publier à votre tour ? Passez en profil créateur, c’est gratuit.' }),
+        h('div', { style: 'display:flex;gap:10px;flex-wrap:wrap' }, [h('a', { href: 'maliste.html', style: S.rose, text: 'Ma liste' }), h('button', { type: 'button', style: S.contour + ';height:46px', text: 'Devenir créateur', on: { click: ecranProfil } })])]));
+      return;
+    }
+    racine.appendChild(onglets());
     var zone = h('div'); racine.appendChild(zone);
     if (etat.onglet === 'publier') formPublier(zone); else mesPublications(zone);
   }
@@ -205,8 +233,25 @@
     if (!etat.moi.admin) { racine.appendChild(avis('Cette page est réservée à l’équipe NOS CV TV.', true)); return; }
     var zone = h('div', { style: 'display:flex;flex-direction:column;gap:12px' });
     function b(id, t) { var on = filtre === id; return h('button', { type: 'button', style: 'height:40px;padding:0 16px;border-radius:999px;font:inherit;font-weight:700;font-size:13px;cursor:pointer;color:var(--color-white);border:1px solid ' + (on ? 'var(--color-magenta)' : 'var(--color-blue)') + ';background:' + (on ? 'var(--color-magenta)' : 'var(--color-blue-dark)'), text: t, on: { click: function () { filtre = id; ecranAdmin(); } } }); }
-    racine.appendChild(h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px' }, [b('en_attente', 'À valider'), b('paiement', 'Paiements à vérifier'), b('en_ligne', 'En ligne'), b('tout', 'Tout')]));
+    racine.appendChild(h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px' }, [b('en_attente', 'À valider'), b('paiement', 'Paiements à vérifier'), b('en_ligne', 'En ligne'), b('tout', 'Tout'), b('signalements', 'Signalements')]));
     racine.appendChild(zone);
+    if (filtre === 'signalements') {
+      api('admin_signalements', null, 'GET').then(function (r) {
+        if (!r.ok) { zone.appendChild(avis(r.message, true)); return; }
+        var MOT = { inapproprie: 'Contenu choquant ou inapproprié', arnaque: 'Arnaque ou fausse annonce', droits: 'Droits d’auteur', personne: 'Atteinte à une personne', autre: 'Autre' };
+        if (!r.signalements.length) zone.appendChild(h('div', { style: S.carte }, [h('p', { style: 'margin:0', text: 'Aucun signalement.' })]));
+        r.signalements.forEach(function (x) {
+          zone.appendChild(h('article', { style: S.carte + ';padding:16px 18px;display:flex;flex-direction:column;gap:8px;opacity:' + (x.traite ? '.55' : '1') }, [
+            h('b', { text: (x.traite ? '✓ ' : '⚑ ') + (MOT[x.motif] || x.motif) + ' — ' + (x.titre || '') }),
+            h('span', { style: 'font-size:13px;color:var(--color-light-gray)', text: dateFr(x.date) + (x.email ? ' · ' + x.email : '') }),
+            x.message ? h('p', { style: 'margin:0;font-size:14px;white-space:pre-line', text: x.message }) : null,
+            h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' }, [
+              x.page ? h('a', { href: x.page, target: '_blank', style: S.contour, text: 'Voir la page' }) : null,
+              x.traite ? null : h('button', { type: 'button', style: S.contour, text: 'Marquer comme traité', on: { click: function () { api('admin_signalement_traite', { date: x.date }).then(function () { ecranAdmin(); }); } } })])]));
+        });
+      });
+      return;
+    }
     api('admin_liste', null, 'GET').then(function (r) {
       if (!r.ok) { zone.appendChild(avis(r.message, true)); return; }
       var l = r.publications.filter(function (p) { return filtre === 'tout' || (filtre === 'paiement' ? p.paiement === 'a_verifier' : p.statut === filtre); });

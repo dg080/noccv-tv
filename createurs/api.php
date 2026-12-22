@@ -67,6 +67,7 @@ function slugifier($s) {
   $s = strtolower(preg_replace('/[^A-Za-z0-9]+/', '-', $s));
   return trim($s, '-') ?: 'createur';
 }
+function profilPrive($c) { return ['prenom' => $c['prenom'] ?? '', 'nom_famille' => $c['nom_famille'] ?? '', 'type' => $c['type'] ?? '', 'nom' => $c['nom'] ?? '', 'slug' => $c['slug'] ?? '', 'bio' => $c['bio'] ?? '', 'ville' => $c['ville'] ?? '']; }
 function profilPublic($c) { return ['nom' => $c['nom'] ?? '', 'slug' => $c['slug'] ?? '', 'bio' => $c['bio'] ?? '', 'ville' => $c['ville'] ?? '']; }
 function itemPublic($p, $comptes) {
   $c = $comptes[$p['email']] ?? [];
@@ -116,11 +117,14 @@ case 'deconnexion':
 case 'moi':
   if (!$moi) sortir(['ok' => true, 'connecte' => false]);
   verrou(); $comptes = lire('comptes'); verrou(false);
-  sortir(['ok' => true, 'connecte' => true, 'email' => $moi, 'admin' => $estAdmin, 'profil' => profilPublic($comptes[$moi] ?? []), 'types' => TYPES]);
+  sortir(['ok' => true, 'connecte' => true, 'email' => $moi, 'admin' => $estAdmin, 'profil' => profilPrive($comptes[$moi] ?? []), 'types' => TYPES]);
 
 case 'profil':
   besoinConnexion();
-  $nom = ligne($_POST['nom'] ?? '', 60); if (mb_strlen($nom) < 2) erreur('Indiquez votre nom de créateur.');
+  $prenom = ligne($_POST['prenom'] ?? '', 40); $nomF = ligne($_POST['nom_famille'] ?? '', 40);
+  if (mb_strlen($prenom) < 1 || mb_strlen($nomF) < 1) erreur('Le prénom et le nom sont obligatoires.');
+  $type = ($_POST['type_compte'] ?? '') === 'createur' ? 'createur' : 'membre';
+  $nom = ligne($_POST['nom'] ?? '', 60); if (mb_strlen($nom) < 2) $nom = "$prenom $nomF";
   verrou(true); $comptes = lire('comptes');
   $slug = $comptes[$moi]['slug'] ?? '';
   if (!$slug || slugifier($nom) !== preg_replace('/-\d+$/', '', $slug)) {
@@ -128,9 +132,18 @@ case 'profil':
     $pris = array_column(array_filter($comptes, fn($c, $e) => $e !== $moi, ARRAY_FILTER_USE_BOTH), 'slug');
     while (in_array($slug, $pris, true)) $slug = $base . '-' . $i++;
   }
-  $comptes[$moi] = array_merge($comptes[$moi] ?? [], ['nom' => $nom, 'slug' => $slug, 'bio' => txt($_POST['bio'] ?? '', 600), 'ville' => ligne($_POST['ville'] ?? '', 60)]);
+  $comptes[$moi] = array_merge($comptes[$moi] ?? [], ['prenom' => $prenom, 'nom_famille' => $nomF, 'type' => $type, 'nom' => $nom, 'slug' => $slug, 'bio' => txt($_POST['bio'] ?? '', 600), 'ville' => ligne($_POST['ville'] ?? '', 60)]);
   ecrire('comptes', $comptes); verrou(false);
-  sortir(['ok' => true, 'profil' => profilPublic($comptes[$moi])]);
+  sortir(['ok' => true, 'profil' => profilPrive($comptes[$moi])]);
+
+case 'supprimer_compte':
+  besoinConnexion();
+  verrou(true); $comptes = lire('comptes'); $pubs = lire('publications'); $ids = [];
+  foreach ($pubs as $k => $p) if ($p['email'] === $moi) { $ids[] = $p['id']; unset($pubs[$k]); }
+  unset($comptes[$moi]); ecrire('comptes', $comptes); ecrire('publications', array_values($pubs)); verrou(false);
+  foreach ($ids as $id) { $dir = MEDIAS . "/$id"; if (is_dir($dir)) { foreach (glob("$dir/*") as $f) @unlink($f); @rmdir($dir); } }
+  $_SESSION = []; session_destroy();
+  sortir(['ok' => true]);
 
 // 4. Mes publications
 case 'mes':
@@ -152,7 +165,8 @@ case 'publier':
   if ($lien && !preg_match('#^https://#i', $lien)) erreur('Le lien doit commencer par https://');
   if (in_array($type, ['video', 'morceau', 'clip', 'podcast'], true) && !$lien) erreur('Ajoutez le lien de votre contenu (YouTube, SoundCloud, Spotify…).');
   verrou(); $comptes = lire('comptes'); verrou(false);
-  if (empty($comptes[$moi]['nom'])) erreur('Renseignez d’abord votre nom de créateur.');
+  if (empty($comptes[$moi]['nom'])) erreur('Renseignez d’abord votre profil.');
+  if (($comptes[$moi]['type'] ?? '') !== 'createur') erreur('Passez votre compte en compte créateur pour publier.');
   $id = date('ymd') . '-' . bin2hex(random_bytes(4));
   $ref = $T['prix'] > 0 ? 'NCV-' . strtoupper(substr($id, 0, 6) . '-' . substr($id, 7, 4)) : '';
   // Photos
@@ -217,7 +231,7 @@ case 'public':
     return $mb <=> $ma ?: strcmp($b['cree'], $a['cree']);
   });
   $profil = null;
-  if ($u) foreach ($comptes as $c) if (($c['slug'] ?? '') === $u) $profil = profilPublic($c);
+  if ($u) foreach ($comptes as $c) if (($c['slug'] ?? '') === $u && ($c['type'] ?? '') === 'createur') $profil = profilPublic($c);
   header('Cache-Control: public, max-age=60');
   sortir(['ok' => true, 'publications' => $out, 'createur' => $profil]);
 
@@ -251,6 +265,37 @@ case 'admin_statut':
   if ($statut === 'en_ligne') envoyerMail($cible['email'], 'Votre publication est en ligne sur NOS CV TV', "Bonjour,\n\nBonne nouvelle : « {$cible['titre']} » est maintenant en ligne.\n" . SITE . "/publication.html?id={$cible['id']}\n\nL’équipe NOS CV TV");
   if ($statut === 'refuse') envoyerMail($cible['email'], 'Votre publication sur NOS CV TV', "Bonjour,\n\n« {$cible['titre']} » n’a pas été retenue pour la mise en ligne. Si vous avez payé, vous serez remboursé(e) en totalité.\nPour toute question : " . EXPED . "\n\nL’équipe NOS CV TV");
   sortir(['ok' => true, 'publication' => $cible]);
+
+// 8. Signaler un contenu
+case 'signaler':
+  $ip = $_SERVER['REMOTE_ADDR'] ?? '';
+  if (!limite("signal:$ip", 10, 3600)) erreur('Trop de signalements. Réessayez plus tard.', 429);
+  $motifs = ['inapproprie' => 'Contenu choquant ou inapproprié', 'arnaque' => 'Arnaque ou fausse annonce', 'droits' => 'Atteinte aux droits d’auteur', 'personne' => 'Atteinte à une personne (vie privée, harcèlement)', 'autre' => 'Autre'];
+  $motif = $_POST['motif'] ?? ''; if (!isset($motifs[$motif])) erreur('Choisissez une raison.');
+  $page = ligne($_POST['page'] ?? '', 300);
+  if (!preg_match('#^/[A-Za-z0-9._/-]*(\?[A-Za-z0-9=&_.-]*)?$#', parse_url($page, PHP_URL_PATH) . (parse_url($page, PHP_URL_QUERY) ? '?' . parse_url($page, PHP_URL_QUERY) : ''))) $page = '';
+  $titre = ligne($_POST['titre'] ?? '', 160);
+  $message = txt($_POST['message'] ?? '', 1500);
+  $email = filter_var($_POST['email'] ?? '', FILTER_VALIDATE_EMAIL) ? $_POST['email'] : '';
+  $id = preg_replace('/[^a-z0-9-]/', '', $_POST['id'] ?? '');
+  verrou(true); $sig = lire('signalements');
+  $sig[] = ['date' => date('c'), 'page' => $page, 'titre' => $titre, 'id' => $id, 'motif' => $motif, 'message' => $message, 'email' => $email, 'traite' => false];
+  ecrire('signalements', $sig); verrou(false);
+  envoyerMail(ADMIN, "Signalement : " . $motifs[$motif] . " – $titre",
+    "Un visiteur a signalé un contenu.\n\nContenu : $titre\nPage : " . SITE . "$page\nRaison : {$motifs[$motif]}\n" . ($message ? "Message : $message\n" : '') . ($email ? "E-mail du visiteur : $email\n" : '') .
+    "\nVous pouvez retirer une publication de la communauté depuis " . SITE . "/admin-ncv.html\n");
+  sortir(['ok' => true]);
+
+case 'admin_signalements':
+  if (!$estAdmin) erreur('Accès réservé.', 403);
+  verrou(); $sig = lire('signalements'); verrou(false);
+  sortir(['ok' => true, 'signalements' => array_reverse($sig)]);
+
+case 'admin_signalement_traite':
+  if (!$estAdmin) erreur('Accès réservé.', 403);
+  $date = $_POST['date'] ?? '';
+  verrou(true); $sig = lire('signalements'); foreach ($sig as &$x) if ($x['date'] === $date) $x['traite'] = true; unset($x); ecrire('signalements', $sig); verrou(false);
+  sortir(['ok' => true]);
 
 default:
   erreur('Action inconnue.', 404);
