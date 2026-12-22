@@ -1,0 +1,55 @@
+/* NOS CV TV – choix de la langue (traduction automatique Google) */
+(function () {
+  var D = document;
+  var LANGS = [['fr', 'FR', 'Français'], ['pt', 'PT', 'Português'], ['en', 'EN', 'English'], ['es', 'ES', 'Español'], ['nl', 'NL', 'Nederlands'], ['it', 'IT', 'Italiano'], ['de', 'DE', 'Deutsch']];
+  function lue() { var m = D.cookie.match(/(?:^|;\s*)googtrans=\/fr\/([a-zA-Z-]+)/); return m ? m[1] : 'fr'; }
+  function poser(code) {
+    var h = location.hostname, v = code === 'fr' ? '' : '/fr/' + code, exp = code === 'fr' ? '; expires=Thu, 01 Jan 1970 00:00:00 GMT' : '';
+    D.cookie = 'googtrans=' + v + '; path=/' + exp;
+    if (h.indexOf('.') > 0) D.cookie = 'googtrans=' + v + '; path=/; domain=.' + h.replace(/^www\./, '') + exp;
+    location.reload();
+  }
+  var actuelle = lue();
+  if (actuelle !== 'fr') {
+    var st = D.createElement('style');
+    st.textContent = '.goog-te-banner-frame,.skiptranslate iframe,#goog-gt-tt,.goog-te-balloon-frame{display:none!important}body{top:0!important}.goog-text-highlight{background:none!important;box-shadow:none!important}';
+    D.head.appendChild(st);
+    window.ncvGT = function () { try { new google.translate.TranslateElement({ pageLanguage: 'fr', autoDisplay: false }, 'ncv-gt'); } catch (e) {} };
+    var box = D.createElement('div'); box.id = 'ncv-gt'; box.style.display = 'none';
+    (D.body || D.documentElement).appendChild(box);
+    var s = D.createElement('script'); s.src = 'https://translate.google.com/translate_a/element.js?cb=ncvGT'; s.async = true; D.head.appendChild(s);
+  }
+  function monter() {
+    D.querySelectorAll('a.hlist[href="maliste.html"]').forEach(function (ref) {
+      if (ref.previousElementSibling && ref.previousElementSibling.classList.contains('ncv-lang')) return;
+      var w = D.createElement('div'); w.className = 'ncv-lang notranslate'; w.setAttribute('translate', 'no');
+      w.style.cssText = 'position:relative;flex:none';
+      if (!D.getElementById('ncv-lang-css')) { var c = D.createElement('style'); c.id = 'ncv-lang-css'; c.textContent = '.ncv-lang-m{display:none}@media (max-width:600px){.ncv-lang{display:none!important}.ncv-lang-m{display:flex}}'; D.head.appendChild(c); }
+      var cur = LANGS.filter(function (l) { return l[0] === actuelle; })[0] || LANGS[0];
+      w.innerHTML = '<button type="button" aria-haspopup="true" aria-expanded="false" aria-label="Langue du site" title="Langue du site" style="display:flex;align-items:center;justify-content:center;gap:6px;height:48px;padding:0 12px;border-radius:12px;border:1px solid var(--color-blue);background:var(--color-blue-dark);color:var(--color-white);font:inherit;font-weight:700;font-size:14px;cursor:pointer">' +
+        '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18z"/></svg><span class="lab">' + cur[1] + '</span></button>' +
+        '<ul role="menu" hidden style="position:absolute;right:0;top:54px;z-index:9999;margin:0;padding:6px;list-style:none;min-width:170px;border-radius:12px;border:1px solid var(--color-blue);background:var(--color-navy);box-shadow:0 12px 30px rgba(0,0,0,.45)">' +
+        LANGS.map(function (l) {
+          return '<li><button type="button" role="menuitem" data-l="' + l[0] + '" style="display:flex;width:100%;gap:10px;align-items:center;padding:9px 12px;border:0;border-radius:8px;background:' + (l[0] === actuelle ? 'var(--color-magenta)' : 'transparent') + ';color:var(--color-white);font:inherit;font-size:14px;text-align:left;cursor:pointer"><b style="width:24px">' + l[1] + '</b>' + l[2] + '</button></li>';
+        }).join('') +
+        '<li style="padding:8px 12px 4px;font-size:11px;color:var(--color-light-gray)">Traduction automatique</li></ul>';
+      ref.parentNode.insertBefore(w, ref);
+      var b = w.querySelector('button'), ul = w.querySelector('ul');
+      b.addEventListener('click', function (e) { e.stopPropagation(); var o = ul.hidden; ul.hidden = !o; b.setAttribute('aria-expanded', o ? 'true' : 'false'); });
+      ul.addEventListener('click', function (e) { var x = e.target.closest('[data-l]'); if (x && x.getAttribute('data-l') !== actuelle) poser(x.getAttribute('data-l')); });
+      D.addEventListener('click', function () { ul.hidden = true; b.setAttribute('aria-expanded', 'false'); });
+    });
+  }
+  function mobile() {
+    var n = D.querySelector('nav.nav'); if (!n || n.querySelector('.ncv-lang-m')) return;
+    var m = D.createElement('div'); m.className = 'ncv-lang-m notranslate'; m.setAttribute('translate', 'no');
+    m.style.cssText = 'grid-column:1/-1;flex-wrap:wrap;gap:8px;align-items:center;padding:14px 16px;border-top:1px solid rgba(255,255,255,.15)';
+    m.innerHTML = '<span style="width:100%;font-size:13px;color:var(--color-light-gray)">Langue du site (traduction automatique)</span>' + LANGS.map(function (l) {
+      return '<button type="button" data-l="' + l[0] + '" style="height:36px;min-width:44px;padding:0 10px;border-radius:999px;border:1px solid ' + (l[0] === actuelle ? 'var(--color-magenta)' : 'var(--color-blue)') + ';background:' + (l[0] === actuelle ? 'var(--color-magenta)' : 'var(--color-blue-dark)') + ';color:var(--color-white);font:inherit;font-weight:700;font-size:13px;cursor:pointer">' + l[1] + '</button>';
+    }).join('');
+    m.addEventListener('click', function (e) { var x = e.target.closest('[data-l]'); if (x && x.getAttribute('data-l') !== actuelle) poser(x.getAttribute('data-l')); });
+    n.appendChild(m);
+  }
+  var _m = monter; monter = function () { _m(); mobile(); };
+  if (D.readyState === 'loading') D.addEventListener('DOMContentLoaded', monter); else monter();
+})();
