@@ -204,9 +204,9 @@
     return h('div', { style: 'display:flex;gap:10px;margin-bottom:20px;flex-wrap:wrap' }, [b('publier', '+ Publier'), b('mes', 'Mes publications')]);
   }
   function lireListe() { try { return JSON.parse(localStorage.getItem('noscv_liste') || '[]'); } catch (e) { return []; } }
-  function pageListe(h2) { var st = (h2 || '').replace('.dc.html', ''); return ({ Abonnement: 'index', Main: 'accueil' }[st] || st.toLowerCase()) + '.html'; }
+  function pageListe(h2) { if (/\.html($|\?)/.test(h2 || '') && !/\.dc\.html/.test(h2)) return h2; var st = (h2 || '').replace('.dc.html', ''); return ({ Abonnement: 'index', Main: 'accueil' }[st] || st.toLowerCase()) + '.html'; }
   var MENU_M = [['accueil', 'Tableau de bord', '⌂'], ['notifs', 'Notifications', '🔔'], ['liste', 'Ma liste', '🔖'], ['suivis', 'Créateurs suivis', '♥'], ['profil', 'Mon profil', '👤'], ['parametres', 'Paramètres', '⚙']];
-  var MENU_C = [['accueil', 'Tableau de bord', '⌂'], ['notifs', 'Notifications', '🔔'], ['publier', 'Publier', '+'], ['mes', 'Mes publications', '▤'], ['liste', 'Ma liste', '🔖'], ['suivis', 'Créateurs suivis', '♥'], ['profil', 'Mon profil', '👤'], ['parametres', 'Paramètres', '⚙']];
+  var MENU_C = [['accueil', 'Tableau de bord', '⌂'], ['notifs', 'Notifications', '🔔'], ['stats', 'Statistiques', '◔'], ['publier', 'Publier', '+'], ['mes', 'Mes publications', '▤'], ['liste', 'Ma liste', '🔖'], ['suivis', 'Créateurs suivis', '♥'], ['profil', 'Mon profil', '👤'], ['parametres', 'Paramètres', '⚙']];
   function aller(id) { etat.onglet = id; try { history.replaceState(null, '', '#' + id); } catch (e) {} ecranCreateur(); window.scrollTo({ top: Math.max(0, racine.getBoundingClientRect().top + window.scrollY - 20), behavior: 'smooth' }); }
   function titreSection(t, sous) { return h('div', { style: 'display:flex;flex-direction:column;gap:4px;margin-bottom:16px' }, [h('h2', { style: 'margin:0;font-family:var(--font-title);font-size:24px', text: t }), sous ? h('p', { style: 'margin:0;color:var(--color-light-gray);font-size:14px;line-height:1.5', text: sous }) : null]); }
   function ecranCreateur() {
@@ -231,6 +231,7 @@
     if (o === 'accueil') tableauDeBord(zone);
     else if (o === 'publier') formPublier(zone);
     else if (o === 'mes') { zone.appendChild(titreSection('Mes publications', 'Suivez l’état de vos publications, payez celles en attente ou supprimez-les.')); mesPublications(zone); }
+    else if (o === 'stats') mesStats(zone);
     else if (o === 'notifs') mesNotifs(zone);
     else if (o === 'liste') maListe(zone);
     else if (o === 'suivis') mesSuivis(zone);
@@ -272,6 +273,87 @@
     if (!l.length) { zone.appendChild(h('div', { style: S.carte }, [h('p', { style: 'margin:0;line-height:1.6', text: 'Votre liste est vide. Sur une vidéo, une émission ou un produit, cliquez sur « + Ma liste » ou sur le cœur pour l’ajouter ici.' })])); return; }
     zone.appendChild(grilleListe(l));
     zone.appendChild(h('p', { style: 'margin:14px 0 0;font-size:12px;color:var(--color-light-gray)', text: 'Votre liste est enregistrée sur cet appareil.' }));
+  }
+  var stPeriode = '30';
+  function mesStats(zone) {
+    zone.appendChild(titreSection('Statistiques', 'Qui regarde vos publications, d’où, et comment votre audience évolue.'));
+    var chips = h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px' });
+    var corps = h('div', { style: 'display:flex;flex-direction:column;gap:18px' });
+    zone.appendChild(chips); zone.appendChild(corps);
+    [['1', 'Aujourd’hui'], ['7', '7 jours'], ['30', '30 jours'], ['365', '12 mois']].forEach(function (c) {
+      var on = stPeriode === c[0];
+      chips.appendChild(h('button', { type: 'button', 'aria-pressed': on ? 'true' : 'false', style: 'height:38px;padding:0 16px;border-radius:999px;font:inherit;font-weight:700;font-size:13px;cursor:pointer;color:var(--color-white);border:1px solid ' + (on ? 'var(--color-magenta)' : 'var(--color-blue)') + ';background:' + (on ? 'var(--color-magenta)' : 'var(--color-blue-dark)'), text: c[1], on: { click: function () { stPeriode = c[0]; zone.textContent = ''; mesStats(zone); } } }));
+    });
+    corps.appendChild(h('p', { style: 'color:var(--color-light-gray)', text: 'Chargement…' }));
+    api('mes_stats', null, 'GET').then(function (r) {
+      corps.textContent = '';
+      if (!r.ok) { corps.appendChild(avis(r.message, true)); return; }
+      var n = +stPeriode, fin = new Date(r.aujourdhui + 'T12:00:00');
+      function jour(k) { var d = new Date(fin); d.setDate(d.getDate() - k); return d.toISOString().slice(0, 10); }
+      var jours = [], prec = []; for (var k = 0; k < n; k++) { jours.push(jour(k)); prec.push(jour(k + n)); }
+      function somme(liste, pubs) { var t = { vue: 0, clic: 0, favori: 0, pays: {} }; pubs.forEach(function (p) { liste.forEach(function (j) { var d = p.jours[j]; if (!d) return; t.vue += d.vue || 0; t.clic += d.clic || 0; t.favori += d.favori || 0; for (var c in (d.pays || {})) t.pays[c] = (t.pays[c] || 0) + d.pays[c]; }); }); return t; }
+      var T = somme(jours, r.publications), P = somme(prec, r.publications);
+      function evo(a, b) { if (!b) return a ? 'nouveau' : ''; var v = Math.round((a - b) / b * 100); return (v >= 0 ? '↑ +' : '↓ ') + v + ' %'; }
+      function anneau(pct, couleur) {
+        var R = 26, C = 2 * Math.PI * R, v = Math.max(0, Math.min(1, pct));
+        var svg = '<svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="' + R + '" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="8"/><circle cx="32" cy="32" r="' + R + '" fill="none" stroke="' + couleur + '" stroke-width="8" stroke-linecap="round" stroke-dasharray="' + (C * v).toFixed(1) + ' ' + C.toFixed(1) + '" transform="rotate(-90 32 32)"/><text x="32" y="36" text-anchor="middle" font-size="13" font-weight="700" fill="#fff" font-family="Poppins,sans-serif">' + Math.round(v * 100) + '%</text></svg>';
+        var sp = h('span', { style: 'flex:none' }); sp.innerHTML = svg; return sp;
+      }
+      function kpi(valeur, label, sous, ring) {
+        return h('div', { style: S.carte + ';padding:18px;display:flex;gap:14px;align-items:center' }, [ring || null, h('div', { style: 'display:flex;flex-direction:column;gap:2px;min-width:0' }, [h('b', { style: 'font-family:var(--font-title);font-size:30px;line-height:1.1', text: valeur.toLocaleString('fr-FR') }), h('span', { style: 'font-size:14px;color:var(--color-white)', text: label }), sous ? h('span', { style: 'font-size:12px;color:var(--color-light-gray)', text: sous }) : null])]);
+      }
+      var fav = Math.max(0, T.favori);
+      corps.appendChild(h('div', { style: 'display:grid;grid-template-columns:repeat(auto-fit,minmax(185px,1fr));gap:14px' }, [
+        kpi(T.vue, 'Vues', (evo(T.vue, P.vue) || '—') + (evo(T.vue, P.vue) ? ' vs période précédente' : '')),
+        kpi(T.clic, 'Clics', 'Écoutes, contacts, liens ouverts', anneau(T.vue ? T.clic / T.vue : 0, '#E0287F')),
+        kpi(fav, 'Ajouts en favoris', 'Part des spectateurs qui enregistrent', anneau(T.vue ? fav / T.vue : 0, '#5B8DEF')),
+        kpi(r.abonnes, 'Abonnés', 'Personnes qui vous suivent (total)')]));
+      // Pays
+      var pays = Object.keys(T.pays).map(function (c) { return [c, T.pays[c]]; }).sort(function (a, b) { return b[1] - a[1]; });
+      var tot = pays.reduce(function (a, x) { return a + x[1]; }, 0);
+      var COUL = ['#E0287F', '#5B8DEF', '#2FB39A'], GRIS = '#8A8FB0';
+      var segs = pays.filter(function (x) { return x[0] !== 'Autre'; }).slice(0, 3), autre = tot - segs.reduce(function (a, x) { return a + x[1]; }, 0);
+      if (autre > 0) segs.push(['Autres pays', autre]);
+      var boite = h('div', { style: S.carte + ';display:flex;gap:28px;align-items:center;flex-wrap:wrap' });
+      boite.appendChild(h('h3', { style: 'margin:0;width:100%;font-family:var(--font-title);font-size:18px', text: 'D’où vous regardent-ils ?' }));
+      if (!tot) { boite.appendChild(h('p', { style: 'margin:0;color:var(--color-light-gray)', text: 'Pas encore de vues sur cette période. Partagez vos publications pour faire venir du public !' })); corps.appendChild(boite); }
+      else {
+        var R = 70, C = 2 * Math.PI * R, acc = 0, arcs = '';
+        segs.forEach(function (x, i) { var c = x[0] === 'Autres pays' ? GRIS : COUL[i]; var l = C * x[1] / tot, gap = segs.length > 1 ? 3 : 0; arcs += '<circle cx="90" cy="90" r="' + R + '" fill="none" stroke="' + c + '" stroke-width="22" stroke-dasharray="' + Math.max(0, l - gap).toFixed(1) + ' ' + C.toFixed(1) + '" stroke-dashoffset="' + (-acc).toFixed(1) + '" transform="rotate(-90 90 90)"><title>' + x[0] + ' : ' + x[1] + ' vues (' + Math.round(x[1] / tot * 100) + ' %)</title></circle>'; acc += l; });
+        var don = h('span', { style: 'flex:none' }); don.innerHTML = '<svg width="180" height="180" viewBox="0 0 180 180" role="img" aria-label="Répartition des vues par pays"><circle cx="90" cy="90" r="' + R + '" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="22"/>' + arcs + '<text x="90" y="88" text-anchor="middle" font-size="28" font-weight="800" fill="#fff" font-family="Montserrat,sans-serif">' + tot.toLocaleString('fr-FR') + '</text><text x="90" y="110" text-anchor="middle" font-size="13" fill="#DCD5E3" font-family="Poppins,sans-serif">vues</text></svg>';
+        boite.appendChild(don);
+        var leg = h('div', { style: 'display:flex;flex-direction:column;gap:10px;flex:1 1 220px' });
+        segs.forEach(function (x, i) { var c = x[0] === 'Autres pays' ? GRIS : COUL[i]; leg.appendChild(h('div', { style: 'display:flex;align-items:center;gap:10px;font-size:15px' }, [h('span', { 'aria-hidden': 'true', style: 'width:14px;height:14px;border-radius:4px;flex:none;background:' + c }), h('span', { style: 'flex:1', text: x[0] }), h('b', { text: Math.round(x[1] / tot * 100) + ' %' }), h('span', { style: 'width:70px;text-align:right;color:var(--color-light-gray);font-size:13px', text: x[1].toLocaleString('fr-FR') + ' vue' + (x[1] > 1 ? 's' : '') })])); });
+        boite.appendChild(leg);
+        var top = segs[0], txt = top[0] === 'Autres pays' ? 'Votre public vient de nombreux pays.' : 'Votre public vient surtout de : ' + top[0] + ' (' + Math.round(top[1] / tot * 100) + ' %)' + (segs[1] && segs[1][0] !== 'Autres pays' ? ', devant ' + segs[1][0] + ' (' + Math.round(segs[1][1] / tot * 100) + ' %).' : '.');
+        boite.appendChild(h('p', { style: 'margin:0;width:100%;padding:12px 14px;border-radius:10px;background:rgba(176,0,99,.18);font-size:14px;line-height:1.5', text: '💡 ' + txt }));
+        boite.appendChild(h('p', { style: 'margin:0;width:100%;font-size:12px;color:var(--color-light-gray)', text: 'Le pays est estimé d’après le fuseau horaire de l’appareil, sans collecter d’adresse ni de donnée personnelle.' }));
+        corps.appendChild(boite);
+      }
+      // Évolution
+      if (n > 1) {
+        var pts = [];
+        if (n === 365) { for (var m = 11; m >= 0; m--) { var d0 = new Date(fin); d0.setDate(1); d0.setMonth(d0.getMonth() - m); var cle = d0.toISOString().slice(0, 7); var v = 0; r.publications.forEach(function (p) { for (var j in p.jours) if (j.slice(0, 7) === cle) v += p.jours[j].vue || 0; }); pts.push([d0.toLocaleDateString('fr-FR', { month: 'short' }), v, d0.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })]); } }
+        else jours.slice().reverse().forEach(function (j) { var v = 0; r.publications.forEach(function (p) { v += (p.jours[j] && p.jours[j].vue) || 0; }); var dd = new Date(j + 'T12:00:00'); pts.push([n === 7 ? dd.toLocaleDateString('fr-FR', { weekday: 'short' }) : String(dd.getDate()), v, dd.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })]); });
+        var mx = Math.max.apply(null, pts.map(function (x) { return x[1]; }).concat([1]));
+        var bulle = h('div', { role: 'status', style: 'min-height:20px;font-size:13px;color:var(--color-light-gray)', text: 'Survolez ou touchez une barre pour voir le détail.' });
+        var barres = h('div', { style: 'display:flex;align-items:flex-end;gap:' + (pts.length > 14 ? 3 : 8) + 'px;height:160px;border-bottom:1px solid rgba(255,255,255,.2);padding-top:8px' });
+        pts.forEach(function (x) {
+          var col = h('button', { type: 'button', 'aria-label': x[2] + ' : ' + x[1] + ' vues', style: 'flex:1;min-width:0;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:stretch;padding:0;border:0;background:transparent;cursor:pointer' }, [h('span', { style: 'display:block;height:' + Math.max(2, x[1] / mx * 100) + '%;background:#E0287F;border-radius:4px 4px 0 0' })]);
+          function info() { bulle.textContent = x[2] + ' : ' + x[1].toLocaleString('fr-FR') + ' vue' + (x[1] > 1 ? 's' : ''); [].forEach.call(barres.children, function (b) { b.firstChild.style.opacity = b === col ? '1' : '.55'; }); }
+          col.addEventListener('mouseenter', info); col.addEventListener('focus', info); col.addEventListener('click', info);
+          barres.appendChild(col);
+        });
+        barres.addEventListener('mouseleave', function () { [].forEach.call(barres.children, function (b) { b.firstChild.style.opacity = '1'; }); });
+        var axe = h('div', { style: 'display:flex;gap:' + (pts.length > 14 ? 3 : 8) + 'px;font-size:11px;color:var(--color-light-gray)' }, pts.map(function (x, i) { return h('span', { style: 'flex:1;text-align:center;overflow:hidden', text: pts.length > 14 && i % 5 ? '' : x[0] }); }));
+        corps.appendChild(h('div', { style: S.carte + ';display:flex;flex-direction:column;gap:10px' }, [h('h3', { style: 'margin:0;font-family:var(--font-title);font-size:18px', text: 'Vues ' + (n === 365 ? 'par mois' : 'par jour') }), h('span', { style: 'font-size:12px;color:var(--color-light-gray)', text: 'Maximum : ' + mx.toLocaleString('fr-FR') + ' vues' }), barres, axe, bulle]));
+      }
+      // Par publication
+      var lignes = r.publications.map(function (p) { var t = somme(jours, [p]); return [p, t]; }).sort(function (a, b) { return b[1].vue - a[1].vue; });
+      var tb = h('table', { style: 'width:100%;border-collapse:collapse;font-size:14px' }, [h('thead', {}, [h('tr', {}, ['Publication', 'Vues', 'Clics', 'Favoris'].map(function (t, i) { return h('th', { scope: 'col', style: 'text-align:' + (i ? 'right' : 'left') + ';padding:8px 10px;font-size:12px;color:var(--color-light-gray);font-weight:600;border-bottom:1px solid var(--color-blue)', text: t }); }))]),
+        h('tbody', {}, lignes.length ? lignes.map(function (x) { return h('tr', {}, [h('td', { style: 'padding:10px;border-bottom:1px solid rgba(255,255,255,.08)' }, [x[0].statut === 'en_ligne' ? h('a', { href: 'publication.html?id=' + encodeURIComponent(x[0].id), style: 'color:var(--color-white)', text: x[0].titre }) : h('span', { text: x[0].titre + ' (' + ((STATUTS[x[0].statut] || [''])[0]).toLowerCase() + ')' })]), h('td', { style: 'padding:10px;text-align:right;border-bottom:1px solid rgba(255,255,255,.08);font-variant-numeric:tabular-nums', text: String(x[1].vue) }), h('td', { style: 'padding:10px;text-align:right;border-bottom:1px solid rgba(255,255,255,.08);font-variant-numeric:tabular-nums', text: String(x[1].clic) }), h('td', { style: 'padding:10px;text-align:right;border-bottom:1px solid rgba(255,255,255,.08);font-variant-numeric:tabular-nums', text: String(Math.max(0, x[1].favori)) })]); }) : [h('tr', {}, [h('td', { colspan: '4', style: 'padding:12px 10px;color:var(--color-light-gray)', text: 'Aucune publication pour le moment.' })])])]);
+      corps.appendChild(h('div', { style: S.carte + ';overflow-x:auto' }, [h('h3', { style: 'margin:0 0 10px;font-family:var(--font-title);font-size:18px', text: 'Par publication' }), tb]));
+    });
   }
   function mesNotifs(zone) {
     zone.appendChild(titreSection('Notifications', 'Les nouveautés des créateurs que vous suivez.'));

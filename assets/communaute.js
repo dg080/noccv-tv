@@ -30,6 +30,14 @@
   }
   function grille(items) { return h('div', { style: 'display:grid;grid-template-columns:repeat(auto-fill,minmax(min(230px,100%),1fr));gap:16px' }, items.map(carte)); }
 
+  function pays() {
+    var tz = ''; try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) {}
+    var M = { 'Europe/Paris': 'France', 'Europe/Lisbon': 'Portugal', 'Atlantic/Madeira': 'Portugal', 'Atlantic/Azores': 'Portugal', 'Atlantic/Cape_Verde': 'Cabo Verde', 'Europe/Luxembourg': 'Luxembourg', 'Europe/Amsterdam': 'Pays-Bas', 'Europe/Brussels': 'Belgique', 'Europe/Madrid': 'Espagne', 'Europe/Rome': 'Italie', 'Europe/Zurich': 'Suisse', 'Europe/Berlin': 'Allemagne', 'Europe/London': 'Royaume-Uni', 'Europe/Dublin': 'Irlande', 'Europe/Stockholm': 'Suède', 'Europe/Oslo': 'Norvège', 'Europe/Copenhagen': 'Danemark', 'Europe/Vienna': 'Autriche', 'America/Sao_Paulo': 'Brésil', 'Africa/Dakar': 'Sénégal', 'Africa/Bissau': 'Guinée-Bissau', 'Africa/Sao_Tome': 'São Tomé-et-Príncipe', 'Africa/Luanda': 'Angola', 'Africa/Maputo': 'Mozambique', 'America/Toronto': 'Canada', 'America/Montreal': 'Canada', 'America/Vancouver': 'Canada' };
+    if (M[tz]) return M[tz];
+    if (/^America\/(New_York|Chicago|Denver|Los_Angeles|Phoenix|Anchorage|Detroit|Boise|Indiana|Kentucky|North_Dakota)/.test(tz) || tz === 'Pacific/Honolulu') return 'États-Unis';
+    return 'Autre';
+  }
+  function stat(id, ev) { try { var b = new URLSearchParams({ id: id, ev: ev, pays: pays() }); fetch(API + '?action=stat', { method: 'POST', headers: { 'X-NCV': '1' }, body: b, credentials: 'same-origin', keepalive: true }); } catch (e) {} }
   var page = (location.pathname.split('/').pop() || 'index.html').toLowerCase();
 
   // 1. Pages de rubrique : section « De la communauté »
@@ -84,6 +92,8 @@
       if (p.telephone) contact.push(h('a', { href: 'tel:' + p.telephone.replace(/[^\d+]/g, ''), style: 'display:inline-flex;align-items:center;height:46px;padding:0 20px;border-radius:999px;background:var(--color-magenta);color:var(--color-white);font-weight:700', text: '📞 ' + p.telephone }));
       if (p.contact_email) contact.push(h('a', { href: 'mailto:' + p.contact_email, style: 'display:inline-flex;align-items:center;height:46px;padding:0 20px;border-radius:999px;border:1px solid var(--color-magenta);color:var(--color-white);font-weight:700', text: '✉ Écrire' }));
       if (p.lien && !yt) contact.push(h('a', { href: p.lien, target: '_blank', rel: 'noopener noreferrer nofollow', style: 'display:inline-flex;align-items:center;height:46px;padding:0 20px;border-radius:999px;border:1px solid var(--color-blue);background:var(--color-blue-dark);color:var(--color-white);font-weight:700', text: ['morceau', 'clip', 'podcast', 'video'].indexOf(p.type) > -1 ? '▶ Écouter / regarder' : 'Voir le lien' }));
+      var item = { href: 'publication.html?id=' + p.id, title: p.titre, img: (p.photos && p.photos[0]) || '', type: NOMS[p.type] || 'Publication' };
+      var coeur = h('button', { type: 'button', 'data-act': 'liste', 'data-heart': '', 'data-item': JSON.stringify(item), 'aria-label': 'Ajouter à ma liste', style: 'align-self:flex-start;width:46px;height:46px;border-radius:999px;border:1px solid var(--color-magenta);background:transparent;color:var(--color-white);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;font-size:20px', text: '♡' });
       fiche.appendChild(h('div', { style: 'display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:32px;align-items:start' }, [
         h('div', { style: 'display:flex;flex-direction:column;gap:10px' }, [media || grande || vignette(p, '4 / 3'), media ? grande : null, mini]),
         h('div', { style: 'display:flex;flex-direction:column;gap:14px' }, [
@@ -92,7 +102,13 @@
           c.slug ? h('a', { href: 'createur.html?u=' + encodeURIComponent(c.slug), style: 'font-size:15px;font-weight:600;color:var(--color-light-gray)', text: 'par ' + c.nom + ' →' }) : null,
           infos.length ? h('dl', { style: 'margin:0;display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:15px' }, [].concat.apply([], infos.map(function (x) { return [h('dt', { style: 'font-weight:700', text: x[0] }), h('dd', { style: 'margin:0;color:var(--color-light-gray)', text: x[1] })]; }))) : null,
           h('p', { style: 'margin:0;font-size:16px;line-height:1.7;white-space:pre-line;color:var(--color-light-gray)', text: p.description }),
-          contact.length ? h('div', { style: 'display:flex;gap:10px;flex-wrap:wrap' }, contact) : null])]));
+          contact.length ? h('div', { style: 'display:flex;gap:10px;flex-wrap:wrap' }, contact) : null,
+          coeur])]));
+      try { var cle = 'ncv_vu_' + p.id; if (!sessionStorage.getItem(cle)) { sessionStorage.setItem(cle, '1'); stat(p.id, 'vue'); } } catch (e) { stat(p.id, 'vue'); }
+      contact.forEach(function (a) { a.addEventListener('click', function () { stat(p.id, 'clic'); }); });
+      if (media && yt) media.addEventListener('click', function () { stat(p.id, 'clic'); }, true);
+      coeur.addEventListener('click', function () { setTimeout(function () { var l = []; try { l = JSON.parse(localStorage.getItem('noscv_liste') || '[]'); } catch (e) {} stat(p.id, l.some(function (x) { return x.href === item.href; }) ? 'favori' : 'defavori'); }, 50); });
+      if (D.__noscvPaint) D.__noscvPaint();
     });
   }
 

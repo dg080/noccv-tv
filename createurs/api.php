@@ -182,6 +182,33 @@ case 'notifs_lues':
   verrou(true); $all = lire('notifications'); foreach ($all[$moi] ?? [] as $k => $x) $all[$moi][$k]['lu'] = true; ecrire('notifications', $all); verrou(false);
   sortir(['ok' => true]);
 
+case 'stat':
+  $id = preg_replace('/[^a-z0-9-]/', '', $_POST['id'] ?? '');
+  $ev = $_POST['ev'] ?? '';
+  if (!$id || !in_array($ev, ['vue', 'clic', 'favori', 'defavori'], true)) erreur('Requête invalide.');
+  $ip = $_SERVER['REMOTE_ADDR'] ?? '';
+  if (!limite("stat:$ip", 300, 3600)) sortir(['ok' => true]);
+  $pays = ligne($_POST['pays'] ?? '', 40); if (!preg_match('/^[\p{L} .\'’-]{2,40}$/u', $pays)) $pays = 'Autre';
+  verrou(); $pubs = lire('publications'); verrou(false);
+  $existe = false; foreach ($pubs as $x) if ($x['id'] === $id && $x['statut'] === 'en_ligne') $existe = true;
+  if (!$existe) sortir(['ok' => true]);
+  if (!is_dir(DATA . '/stats')) @mkdir(DATA . '/stats', 0755, true);
+  verrou(true); $f = "stats/$id"; $st = lire($f); $j = date('Y-m-d');
+  $d = $st[$j] ?? ['vue' => 0, 'clic' => 0, 'favori' => 0, 'pays' => []];
+  if ($ev === 'defavori') $d['favori'] = $d['favori'] - 1; else $d[$ev] = ($d[$ev] ?? 0) + 1;
+  if ($ev === 'vue') $d['pays'][$pays] = ($d['pays'][$pays] ?? 0) + 1;
+  $st[$j] = $d; ecrire($f, $st); verrou(false);
+  sortir(['ok' => true]);
+
+case 'mes_stats':
+  besoinConnexion();
+  verrou(); $pubs = lire('publications'); $comptes = lire('comptes'); verrou(false);
+  $slug = $comptes[$moi]['slug'] ?? ''; $abonnes = 0;
+  foreach ($comptes as $c) if ($slug && in_array($slug, $c['suivis'] ?? [], true)) $abonnes++;
+  $out = [];
+  foreach ($pubs as $x) if ($x['email'] === $moi) $out[] = ['id' => $x['id'], 'titre' => $x['titre'], 'type' => $x['type'], 'statut' => $x['statut'], 'jours' => (object)lire('stats/' . $x['id'])];
+  sortir(['ok' => true, 'abonnes' => $abonnes, 'publications' => $out, 'aujourdhui' => date('Y-m-d')]);
+
 case 'mes_suivis':
   besoinConnexion();
   verrou(); $comptes = lire('comptes'); $pubs = lire('publications'); verrou(false);
